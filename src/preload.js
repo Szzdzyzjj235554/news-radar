@@ -16,7 +16,6 @@ const api = {
   lookupCodes: (keys) => ipcRenderer.invoke('codetable:lookup', keys),
   openManage: () => ipcRenderer.invoke('manage:open'),
   hideWidget: () => ipcRenderer.invoke('widget:hide'),
-  setClickThrough: (value) => ipcRenderer.invoke('clickthrough:set', value),
   debugState: () => ipcRenderer.invoke('debug:state'),
   contentHeight: (height) => ipcRenderer.send('widget:content-height', height),
   onQuotes: (callback) => {

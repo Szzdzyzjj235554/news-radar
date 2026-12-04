@@ -137,9 +137,6 @@ async function run(deps) {
   const written = [];
   const assertions = {};
 
-  // 穿透会挡住截图脚本点击，先关掉
-  deps.setClickThrough(false);
-
   try {
     for (const current of modes) {
     if (current === 'empty') {
@@ -290,7 +287,7 @@ async function run(deps) {
     console.error('[capture] loop error:', loopError);
   }
 
-  // 记录可断言的运行时状态，作为穿透 / 快捷键 / 托盘的验证证据
+  // 记录可断言的运行时状态，作为快捷键 / 托盘的验证证据
   let debug = null;
   try {
     debug = await deps.getWidget().webContents.executeJavaScript('window.nrDesktop.debugState()', true);

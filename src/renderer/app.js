@@ -13,7 +13,6 @@ const headRowEl = document.getElementById('head-row');
 const barEl = document.getElementById('bar');
 const btnAdd = document.getElementById('btn-add');
 const btnHide = document.getElementById('btn-hide');
-const btnClickThrough = document.getElementById('btn-clickthrough');
 
 /*
  * 指标定义（对齐 StockWidget METRIC_SPECS 的子集）。
@@ -677,13 +676,10 @@ function render() {
     }`,
   );
 
-  setText(btnClickThrough, '⤢');
-  btnClickThrough.classList.toggle('active', Boolean(config.clickThrough));
-
   reportHeight();
 }
 
-/* 内容驱动高度：顶栏 + 表头 + 行数 × 行高 + 翻页条 + 面板上下内边距 */
+/* 内容驱动高度：顶栏 + 表头 + 行数 × 行高 + 面板上下内边距 */
 function reportHeight() {
   const rows = rowsEl.childElementCount;
   const barH = barEl ? Math.round(barEl.getBoundingClientRect().height) || 15 : 15;
@@ -760,10 +756,6 @@ function bind() {
   });
   btnHide.addEventListener('click', () => {
     window.nrDesktop.hideWidget().catch(() => {});
-  });
-  btnClickThrough.addEventListener('click', () => {
-    const next = !(state.config && state.config.clickThrough);
-    window.nrDesktop.setClickThrough(next).catch(() => {});
   });
 
   window.nrDesktop.onQuotes((payload) => {

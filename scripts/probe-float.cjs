@@ -85,7 +85,6 @@ const config = Object.assign(
     bounds: null,
     refreshMs: 3000,
     hidden: false,
-    clickThrough: false,
     startOnBoot: false,
     opacity: 0.9,
     panelBg: { r: 0, g: 0, b: 0, a: 191 },

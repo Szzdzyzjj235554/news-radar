@@ -101,8 +101,6 @@ const DEFAULTS = Object.freeze({
   bounds: null,
   /** 刷新间隔（毫秒），默认 2s */
   refreshMs: 2000,
-  /** 鼠标穿透（点击穿透）状态 */
-  clickThrough: false,
   /** 开机自启 */
   startOnBoot: false,
   /** 启动时是否隐藏浮窗 */
@@ -333,7 +331,8 @@ function normalize(raw) {
   cfg.refreshMs = Number.isFinite(cfg.refreshMs)
     ? Math.min(60000, Math.max(500, Math.round(cfg.refreshMs)))
     : DEFAULTS.refreshMs;
-  cfg.clickThrough = Boolean(cfg.clickThrough);
+  // 鼠标穿透功能已移除：清掉旧配置里的残留字段
+  delete cfg.clickThrough;
   cfg.startOnBoot = Boolean(cfg.startOnBoot);
   cfg.hidden = Boolean(cfg.hidden);
   cfg.opacity = Number.isFinite(cfg.opacity)

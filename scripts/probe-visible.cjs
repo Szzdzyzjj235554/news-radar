@@ -99,7 +99,6 @@ function buildProbeConfig() {
       bounds: null,
       refreshMs: 3000,
       hidden: false,
-      clickThrough: false,
       startOnBoot: false,
       opacity: 0.9,
       panelBg: { r: 0, g: 0, b: 0, a: 191 },
@@ -324,7 +323,7 @@ function stopChild(child) {
     /* 顶栏按钮：不 hover 也要可见可点 */
     const barStyle = await widget.evaluate(`(() => {
       const cs = (id) => { const s = getComputedStyle(document.getElementById(id)); return { opacity: s.opacity, pointerEvents: s.pointerEvents }; };
-      return { add: cs('btn-add'), hide: cs('btn-hide'), ct: cs('btn-clickthrough'),
+      return { add: cs('btn-add'), hide: cs('btn-hide'),
                meta: getComputedStyle(document.querySelector('#bar .meta')).opacity };
     })()`);
     const rects = await widget.evaluate(`(() => {
@@ -333,7 +332,7 @@ function stopChild(child) {
         return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) };
       };
       return { dpr: window.devicePixelRatio || 1,
-               add: r('btn-add'), hide: r('btn-hide'), ct: r('btn-clickthrough'),
+               add: r('btn-add'), hide: r('btn-hide'),
                bar: (() => { const b = document.getElementById('bar').getBoundingClientRect();
                               return { x: Math.round(b.x), y: Math.round(b.y), w: Math.round(b.width), h: Math.round(b.height) }; })() };
     })()`);

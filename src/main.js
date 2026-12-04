@@ -72,7 +72,6 @@ const aiWindow = require('./main/ai-window');
 const APP_TITLE = '选股王桌面版';
 const APP_USER_MODEL_ID = 'com.newsradar.desktop';
 const HOTKEY_TOGGLE = 'Control+Alt+F';
-const HOTKEY_CLICKTHROUGH = 'Control+Alt+C';
 
 /*
  * 宽度目标来自 `_spec/ui-align-stockwidget.md` 第 7 节：
@@ -115,7 +114,6 @@ let manageWindow = null;
 let tray = null;
 let refreshTimer = null;
 let refreshing = false;
-let clickThrough = false;
 let alwaysOnTop = true;
 let lastPayload = { quotes: [], error: null, at: null, missing: [] };
 let lastTaskbarPayload = { quotes: [], error: null, at: null, missing: [] };
@@ -198,9 +196,7 @@ function whenReady() {
     registerHotkeys();
     applyStartOnBoot();
 
-    clickThrough = Boolean(config.clickThrough);
     alwaysOnTop = true;
-    applyClickThrough();
     applyOpacity();
     if (config.hidden) widget.hide();
     else widget.show();
@@ -252,7 +248,6 @@ function whenReady() {
           openManage: () => openManage(true),
           showWidget: () => showWidget(),
           hideWidget: () => hideWidget(),
-          setClickThrough: (v) => setClickThrough(v),
           refreshNow: () => refreshNow(),
           pushQuotes: () => pushQuotes(),
           taskbarExpected: () => taskbar.expectedBounds(config),
@@ -461,27 +456,6 @@ function setAlwaysOnTop(value) {
   rebuildTrayMenu();
 }
 
-/** 按配置应用鼠标穿透状态（启动时调用） */
-function applyClickThrough() {
-  const win = getWidget();
-  if (!win) return;
-  if (clickThrough) win.setIgnoreMouseEvents(true, { forward: true });
-  else win.setIgnoreMouseEvents(false);
-}
-
-/** 鼠标穿透。穿透时窗口无法被点击，只能从托盘菜单或 Ctrl+Alt+C 退出。 */
-function setClickThrough(value) {
-  clickThrough = Boolean(value);
-  const win = getWidget();
-  if (win) {
-    if (clickThrough) win.setIgnoreMouseEvents(true, { forward: true });
-    else win.setIgnoreMouseEvents(false);
-  }
-  config = configStore.patch(config, { clickThrough });
-  rebuildTrayMenu();
-  pushConfig();
-}
-
 // ---------------------------------------------------------------- 任务栏行情条
 function applyTaskbar() {
   const tb = (config && config.taskbar) || {};
@@ -518,7 +492,7 @@ function createTray() {
     image = nativeImage.createEmpty();
   }
   tray = new Tray(image);
-  tray.setToolTip(`${APP_TITLE}（${HOTKEY_TOGGLE} 显示/隐藏，${HOTKEY_CLICKTHROUGH} 鼠标穿透）`);
+  tray.setToolTip(`${APP_TITLE}（${HOTKEY_TOGGLE} 显示/隐藏）`);
   rebuildTrayMenu();
   tray.on('click', () => showWidget());
 }
@@ -549,12 +523,6 @@ function rebuildTrayMenu() {
     },
     { label: '管理自选…', click: () => openManage() },
     { type: 'separator' },
-    {
-      label: '鼠标穿透（点击穿到下层窗口）',
-      type: 'checkbox',
-      checked: clickThrough,
-      click: (item) => setClickThrough(item.checked),
-    },
     {
       label: '置顶显示',
       type: 'checkbox',
@@ -649,17 +617,13 @@ function rebuildTrayMenu() {
 // ---------------------------------------------------------------- 快捷键
 function registerHotkeys() {
   const okToggle = globalShortcut.register(HOTKEY_TOGGLE, () => showWidget());
-  const okClick = globalShortcut.register(HOTKEY_CLICKTHROUGH, () => setClickThrough(!clickThrough));
   if (!okToggle) console.warn(`[hotkey] 注册失败：${HOTKEY_TOGGLE}`);
-  if (!okClick) console.warn(`[hotkey] 注册失败：${HOTKEY_CLICKTHROUGH}`);
 }
 
 function hotkeysState() {
   return {
     toggle: HOTKEY_TOGGLE,
-    clickThrough: HOTKEY_CLICKTHROUGH,
     toggleRegistered: globalShortcut.isRegistered(HOTKEY_TOGGLE),
-    clickThroughRegistered: globalShortcut.isRegistered(HOTKEY_CLICKTHROUGH),
   };
 }
 
@@ -707,15 +671,6 @@ function onConfigChanged(patch) {
   if (Object.prototype.hasOwnProperty.call(patch, 'ai')) {
     if (aiService) aiService.onConfigChanged();
     aiWindow.push({ type: 'status', status: aiService ? aiService.status() : null });
-  }
-  if (Object.prototype.hasOwnProperty.call(patch, 'clickThrough')) {
-    clickThrough = Boolean(config.clickThrough);
-    const win = getWidget();
-    if (win) {
-      if (clickThrough) win.setIgnoreMouseEvents(true, { forward: true });
-      else win.setIgnoreMouseEvents(false);
-    }
-    rebuildTrayMenu();
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'startOnBoot')) {
     applyStartOnBoot();
@@ -1455,10 +1410,6 @@ function ipcInit() {
     hideWidget();
     return true;
   });
-  ipcMain.handle('clickthrough:set', (_event, value) => {
-    setClickThrough(value);
-    return clickThrough;
-  });
   ipcMain.handle('debug:state', async () => {
     const win = getWidget();
     // 浮窗滚动区指标：验证「内容超出最大高度时内部滚动」用。
@@ -1484,7 +1435,6 @@ function ipcInit() {
       userData: app.getPath('userData'),
       configPath: configStore.configPath(),
       config,
-      clickThrough,
       alwaysOnTop,
       hotkeys: hotkeysState(),
       tray: Boolean(tray && !tray.isDestroyed()),

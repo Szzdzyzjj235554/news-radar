@@ -111,12 +111,6 @@ body {
   color: var(--text);
 }
 
-/* 鼠标穿透是持久状态，不 hover 也要看得见 */
-.icon-btn.active {
-  opacity: 1;
-  color: var(--accent);
-}
-
 #scroll {
   flex: 1;
   overflow-y: auto;

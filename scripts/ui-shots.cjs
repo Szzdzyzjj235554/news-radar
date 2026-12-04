@@ -43,7 +43,6 @@ const BASE_CONFIG = {
   codes: CODES.slice(),
   bounds: { x: 200, y: 120, width: 451, height: 239 },
   refreshMs: 2000,
-  clickThrough: false,
   startOnBoot: false,
   hidden: false,
   opacity: 0.9,
