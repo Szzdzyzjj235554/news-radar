@@ -12,8 +12,6 @@ const watchAllBtn = document.getElementById('watch-all');
 const watchNoneBtn = document.getElementById('watch-none');
 const colList = document.getElementById('col-list');
 const floatMaxRowsInput = document.getElementById('float-max-rows');
-const floatPagingSelect = document.getElementById('float-paging');
-const floatPageIntervalInput = document.getElementById('float-page-interval');
 const settingBoxes = Array.from(document.querySelectorAll('#settings input[data-setting]'));
 const bgInputs = Array.from(document.querySelectorAll('#settings input[data-bg]'));
 const fontSizeSelect = document.getElementById('font-size');
@@ -335,10 +333,6 @@ function renderSettings() {
   if (floatMaxRowsInput) {
     floatMaxRowsInput.value = String(cfg.floatMaxRows == null ? 3 : cfg.floatMaxRows);
   }
-  if (floatPagingSelect) floatPagingSelect.value = cfg.floatPaging || 'manual';
-  if (floatPageIntervalInput) {
-    floatPageIntervalInput.value = String(cfg.floatPageInterval == null ? 5 : cfg.floatPageInterval);
-  }
   const bg = cfg.panelBg || { r: 0, g: 0, b: 0, a: 191 };
   for (const input of bgInputs) {
     const key = input.dataset.bg;
@@ -413,20 +407,7 @@ function bindFloatSettings() {
         .catch(() => {});
     });
   };
-  number(floatMaxRowsInput, 'floatMaxRows', 0, 20);
-  number(floatPageIntervalInput, 'floatPageInterval', 1, 60);
-
-  if (floatPagingSelect) {
-    floatPagingSelect.addEventListener('change', () => {
-      window.nrDesktop
-        .setConfig({ floatPaging: floatPagingSelect.value })
-        .then((config) => {
-          state.config = config || state.config;
-          renderSettings();
-        })
-        .catch(() => {});
-    });
-  }
+  number(floatMaxRowsInput, 'floatMaxRows', 0, 50);
 }
 
 /* 逐只显示/隐藏：null=全部可见，数组=白名单，[]=全不选。 */

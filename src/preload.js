@@ -132,7 +132,17 @@ const api = {
  * 直接在这里订阅 config，而不是让每个渲染器各自接线 —— 快讯 / 板块·题材 /
  * 热点池这几个窗口本来就不需要读配置，但仍要跟着换色。
  */
-const THEME_NAMES = ['blue', 'green', 'orange', 'purple'];
+const THEME_NAMES = [
+  'blue',
+  'teal',
+  'green',
+  'orange',
+  'rose',
+  'purple',
+  'indigo',
+  'graphite',
+  'midnight',
+];
 
 function applyTheme(config) {
   const theme = THEME_NAMES.indexOf(config && config.theme) >= 0 ? config.theme : 'blue';

@@ -52,7 +52,7 @@ npx news-radar codes 浦发银行   # 也支持 pfyh / 600000
 | 自选股行情 | 腾讯优先、新浪补漏；现价 / 涨跌 / 涨幅 / 成交量 / 成交额 / 委比 / 均价 / 量比 / 五档 |
 | 多市场 | sh / sz / bj / hk / us，代码表内置，名称 / 代码 / 拼音首字母搜索 |
 | 显示列配置 | 10 个指标按需勾选，默认 名称 / 现价 / 涨幅 |
-| 排序与分页 | 点表头按指标排序；`floatMaxRows` + 手动 / 自动翻页 |
+| 排序与展示范围 | 点表头按指标排序；设置几行就只显示前 N 行，单行不换行、不翻页；填 0 则按已选数量全部显示（超窗口高度可滚动） |
 | 逐只显隐 | `visibleCodes` 白名单控制哪几只上浮窗（不再只是全显/全隐） |
 | 透明度 | 整窗 `setOpacity`，0.2–1，默认 0.9 |
 | 任务栏行情条 | 贴屏幕上/下/左/右内侧，指数或自选，超宽无缝滚动 |
@@ -72,7 +72,8 @@ npx news-radar codes 浦发银行   # 也支持 pfyh / 600000
 
 ### 主题
 
-浅色系为底，四套强调色：**蓝 / 绿 / 橙 / 紫**。桌面版在管理窗口切换，安卓版在「设置」页切换，选择持久化。
+9 套内置配色：浅色 **蓝 / 青 / 绿 / 橙 / 玫瑰 / 紫 / 靛蓝**，深色 **石墨 / 午夜蓝**。
+桌面版在管理窗口切换，安卓版在「设置」页切换，选择持久化。
 
 ---
 
@@ -93,13 +94,13 @@ npx news-radar codes 浦发银行   # 也支持 pfyh / 600000
   "hidden": false,
   "opacity": 0.9,                       // 0.2–1
   "columns": ["name", "price", "changePct"],
-  "floatMaxRows": 3,                    // <=0 = 不分页、全显示
-  "floatPaging": "manual",              // first | manual | auto
-  "floatPageInterval": 5,               // 秒
+  "floatMaxRows": 3,                    // >0 = 只显示前 N 行（不翻页、不换行）；<=0 = 全部显示
+  "floatPaging": "first",               // @deprecated 已取消翻页，仅兼容旧配置
+  "floatPageInterval": 5,               // @deprecated 已取消自动翻页
   "sortKey": null,                      // null = 按自选顺序
   "sortDescending": true,
   "panelBg": { "r": 255, "g": 255, "b": 255, "a": 230 },
-  "theme": "blue",                      // blue | green | orange | purple
+  "theme": "blue",                      // blue | teal | green | orange | rose | purple | indigo | graphite | midnight
   "unicolor": false,
   "grid": false,
   "marketTag": false,

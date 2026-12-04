@@ -1,11 +1,11 @@
 /*
- * 全局配色令牌 —— 浅色系为底，四种强调色（蓝 / 绿 / 橙 / 紫）。
+ * 全局配色令牌 —— 9 套内置配色：6 套浅色 + 2 套深色（另有默认蓝）。
  *
  * 所有窗口（浮窗、任务栏、管理、快讯、板块、题材、热点池）共用这一份。
- * 切换配色只改 <html data-theme="blue|green|orange|purple">，
- * 由 preload.js 订阅主进程 config 广播后写入，无需重建窗口。
+ * 切换配色只改 <html data-theme="...">，由 preload.js 订阅主进程 config 广播后写入，
+ * 无需重建窗口。深色主题同时切换 color-scheme，让原生控件跟着变暗。
  *
- * 涨跌色保持 A 股习惯：红涨绿跌，只是比深色底上的版本更深，保证白底可读。
+ * 涨跌色保持 A 股习惯：红涨绿跌；深色主题用更亮的红/绿保证可读。
  * 这里只放颜色；尺寸 / 行高 / 字号仍由 styles.css 负责。
  */
 
@@ -84,4 +84,123 @@ html[data-theme='purple'] {
   --widget-bg: rgba(252, 250, 255, 0.88);
   --accent: #6d28d9;
   --accent-soft: rgba(109, 40, 217, 0.1);
+}
+
+/* 青：冷调青白底 + 青碧强调色 */
+html[data-theme='teal'] {
+  --bg: #f2fbfa;
+  --widget-bg: rgba(247, 254, 253, 0.88);
+  --accent: #0f766e;
+  --accent-soft: rgba(15, 118, 110, 0.1);
+  --line: rgba(13, 83, 79, 0.09);
+  --line-faint: rgba(13, 83, 79, 0.06);
+  --line-strong: rgba(13, 83, 79, 0.17);
+}
+
+/* 玫瑰：暖粉白底 + 玫瑰红强调色（与红涨区分：偏洋红） */
+html[data-theme='rose'] {
+  --bg: #fdf6f8;
+  --widget-bg: rgba(255, 250, 252, 0.9);
+  --accent: #be123c;
+  --accent-soft: rgba(190, 18, 60, 0.1);
+  --line: rgba(120, 20, 45, 0.09);
+  --line-faint: rgba(120, 20, 45, 0.06);
+  --line-strong: rgba(120, 20, 45, 0.17);
+}
+
+/* 靛蓝：偏紫的冷静蓝，比默认蓝更柔和 */
+html[data-theme='indigo'] {
+  --bg: #f5f6fd;
+  --widget-bg: rgba(250, 251, 255, 0.9);
+  --accent: #4338ca;
+  --accent-soft: rgba(67, 56, 202, 0.1);
+  --line: rgba(38, 33, 110, 0.08);
+  --line-faint: rgba(38, 33, 110, 0.06);
+  --line-strong: rgba(38, 33, 110, 0.16);
+}
+
+/* 深色 · 石墨：中性灰黑底，长时间盯盘不刺眼 */
+html[data-theme='graphite'] {
+  color-scheme: dark;
+  --bg: #14171c;
+  --bg-raised: rgba(255, 255, 255, 0.06);
+  --panel-bg: rgba(28, 32, 39, 0.94);
+  --widget-bg: rgba(22, 26, 32, 0.9);
+
+  --text: #e6e9ed;
+  --text-dim: #9aa3ae;
+  --muted: var(--text-dim);
+
+  --up: #ff6b5e;
+  --down: #3ddc84;
+  --flat: var(--text-dim);
+  --up-soft: rgba(255, 107, 94, 0.14);
+  --down-soft: rgba(61, 220, 132, 0.13);
+  --up-border: rgba(255, 107, 94, 0.5);
+  --down-border: rgba(61, 220, 132, 0.45);
+  --up-flag: rgba(255, 107, 94, 0.24);
+
+  --accent: #8ab4ff;
+  --accent-soft: rgba(138, 180, 255, 0.16);
+  --accent-on: #0b1020;
+
+  --danger: #ff7070;
+  --danger-soft: rgba(255, 112, 112, 0.14);
+  --warning: #f0b35b;
+
+  --line: rgba(255, 255, 255, 0.1);
+  --line-faint: rgba(255, 255, 255, 0.07);
+  --line-strong: rgba(255, 255, 255, 0.2);
+  --head-line: rgba(255, 255, 255, 0.32);
+  --grid-line: rgba(255, 255, 255, 0.1);
+
+  --hover: rgba(255, 255, 255, 0.06);
+  --hover-strong: rgba(255, 255, 255, 0.1);
+  --scroll-thumb: rgba(255, 255, 255, 0.24);
+  --scroll-thumb-hover: rgba(255, 255, 255, 0.38);
+  --track: rgba(255, 255, 255, 0.14);
+  --seg-active-text: #0b1020;
+}
+
+/* 深色 · 午夜蓝：藏青底 + 亮蓝强调色，比石墨更有科技感 */
+html[data-theme='midnight'] {
+  color-scheme: dark;
+  --bg: #0f1724;
+  --bg-raised: rgba(120, 180, 255, 0.08);
+  --panel-bg: rgba(21, 31, 47, 0.94);
+  --widget-bg: rgba(16, 24, 37, 0.9);
+
+  --text: #e7eef9;
+  --text-dim: #93a4bb;
+  --muted: var(--text-dim);
+
+  --up: #ff6f61;
+  --down: #45d98b;
+  --flat: var(--text-dim);
+  --up-soft: rgba(255, 111, 97, 0.15);
+  --down-soft: rgba(69, 217, 139, 0.14);
+  --up-border: rgba(255, 111, 97, 0.52);
+  --down-border: rgba(69, 217, 139, 0.46);
+  --up-flag: rgba(255, 111, 97, 0.25);
+
+  --accent: #4ea1ff;
+  --accent-soft: rgba(78, 161, 255, 0.17);
+  --accent-on: #06101f;
+
+  --danger: #ff7a7a;
+  --danger-soft: rgba(255, 122, 122, 0.15);
+  --warning: #f2b45f;
+
+  --line: rgba(142, 178, 224, 0.13);
+  --line-faint: rgba(142, 178, 224, 0.09);
+  --line-strong: rgba(142, 178, 224, 0.24);
+  --head-line: rgba(142, 178, 224, 0.38);
+  --grid-line: rgba(142, 178, 224, 0.12);
+
+  --hover: rgba(120, 180, 255, 0.09);
+  --hover-strong: rgba(120, 180, 255, 0.15);
+  --scroll-thumb: rgba(142, 178, 224, 0.3);
+  --scroll-thumb-hover: rgba(142, 178, 224, 0.45);
+  --track: rgba(142, 178, 224, 0.16);
+  --seg-active-text: #06101f;
 }

@@ -95,8 +95,16 @@ function makeNote(text, isError) {
 function applyTokens() {
   const cfg = state.config || {};
   const bg = cfg.panelBg || { r: 0, g: 0, b: 0, a: 191 };
-  const alpha = Math.round((Number(bg.a) || 0) / 255 * 1000) / 1000;
-  root.style.setProperty('--panel-bg', `rgba(${bg.r}, ${bg.g}, ${bg.b}, ${alpha})`);
+  // 深色主题下，旧的默认白底会和浅色文字撞车；只有用户改过 RGBA 才保留自定义值。
+  const isDark = cfg.theme === 'graphite' || cfg.theme === 'midnight';
+  const isDefaultWhite =
+    Number(bg.r) === 255 && Number(bg.g) === 255 && Number(bg.b) === 255 && Number(bg.a) === 230;
+  if (isDark && isDefaultWhite) {
+    root.style.removeProperty('--panel-bg');
+  } else {
+    const alpha = Math.round((Number(bg.a) || 0) / 255 * 1000) / 1000;
+    root.style.setProperty('--panel-bg', `rgba(${bg.r}, ${bg.g}, ${bg.b}, ${alpha})`);
+  }
 
   const size = Number(cfg.fontSize) || 12;
   root.style.setProperty('--font-size', `${size}px`);

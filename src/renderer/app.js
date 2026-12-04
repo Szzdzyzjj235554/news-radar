@@ -14,10 +14,6 @@ const barEl = document.getElementById('bar');
 const btnAdd = document.getElementById('btn-add');
 const btnHide = document.getElementById('btn-hide');
 const btnClickThrough = document.getElementById('btn-clickthrough');
-const pagerEl = document.getElementById('pager');
-const pagePrevBtn = document.getElementById('page-prev');
-const pageNextBtn = document.getElementById('page-next');
-const pageLabelEl = document.getElementById('page-label');
 
 /*
  * 指标定义（对齐 StockWidget METRIC_SPECS 的子集）。
@@ -64,10 +60,7 @@ const state = {
   config: null,
   payload: { quotes: [], error: null, at: null, missing: [] },
   meta: new Map(),
-  /** 当前页码（0 起），仅存在于内存；排序/翻页不改自选原始顺序 */
-  pageIndex: 0,
-  pagingTimer: null,
-  /** 最近一次分页信息，供截图脚本读取 */
+  /** 最近一次展示范围信息，供截图脚本读取（只显示第一段，不翻页） */
   page: { index: 0, count: 1, start: 0, stop: 0, limit: 0, controls: false },
 };
 
@@ -563,74 +556,25 @@ function sortRows(rows) {
 }
 
 /*
- * StockWidget page_slice（view_options.py:170-177）：
- * limit <= 0 → 全显示不分页；否则 count=ceil(total/limit)，页码夹在 [0,count-1]，
- * mode=='first' 永远停在第一页，controls 仅在 mode!='first' 且 count>1 时出现。
+ * 展示范围：floatMaxRows > 0 = 只显示排序后的前 N 行（一个单行都不换行、不翻页）；
+ * <= 0 = 按可见自选全部显示，窗口到达上限后在内部滚动。
+ * 这里刻意不再计算页数/页码 —— 用户明确要求「设置几个就展示几个，不要翻页」。
  */
-function pageSlice(total) {
+function displaySlice(total) {
   const cfg = state.config || {};
   const limit = asNumber(cfg.floatMaxRows);
-  const mode = cfg.floatPaging || 'manual';
   const safeTotal = Math.max(0, total);
   if (limit == null || limit <= 0) {
-    return { index: 0, count: 1, start: 0, stop: safeTotal, limit: 0, controls: false, mode };
+    return { index: 0, count: 1, start: 0, stop: safeTotal, limit: 0, controls: false };
   }
-  const count = Math.max(1, Math.ceil(safeTotal / limit));
-  let index = state.pageIndex;
-  if (mode === 'first') index = 0;
-  else index = Math.min(Math.max(index, 0), count - 1);
-  state.pageIndex = index;
   return {
-    index,
-    count,
-    start: index * limit,
-    stop: Math.min(safeTotal, index * limit + limit),
+    index: 0,
+    count: 1,
+    start: 0,
+    stop: Math.min(safeTotal, limit),
     limit,
-    controls: mode !== 'first' && count > 1,
-    mode,
+    controls: false,
   };
-}
-
-function renderPager(slice) {
-  if (!pagerEl) return;
-  pagerEl.classList.toggle('show', slice.controls);
-  if (!slice.controls) {
-    setText(pageLabelEl, '');
-    return;
-  }
-  setText(pageLabelEl, `${slice.index + 1}/${slice.count}`);
-  if (pagePrevBtn) pagePrevBtn.disabled = slice.index <= 0;
-  if (pageNextBtn) pageNextBtn.disabled = slice.index >= slice.count - 1;
-}
-
-function stepPage(delta) {
-  const cfg = state.config || {};
-  const limit = asNumber(cfg.floatMaxRows);
-  if (limit == null || limit <= 0) return;
-  const total = orderedRows().length;
-  const count = Math.max(1, Math.ceil(Math.max(0, total) / limit));
-  if (count <= 1) return;
-  state.pageIndex = Math.min(Math.max(state.pageIndex + delta, 0), count - 1);
-  render();
-}
-
-function startPaging() {
-  if (state.pagingTimer) {
-    clearInterval(state.pagingTimer);
-    state.pagingTimer = null;
-  }
-  const cfg = state.config || {};
-  if (cfg.floatPaging !== 'auto') return;
-  const interval = Math.max(1, asNumber(cfg.floatPageInterval) || 5) * 1000;
-  state.pagingTimer = setInterval(() => {
-    const limit = asNumber(cfg.floatMaxRows);
-    if (limit == null || limit <= 0) return;
-    const total = orderedRows().length;
-    const count = Math.max(1, Math.ceil(Math.max(0, total) / limit));
-    if (count <= 1) return;
-    state.pageIndex = (state.pageIndex + 1) % count;
-    render();
-  }, interval);
 }
 
 // ---------------------------------------------------------------- 渲染
@@ -702,7 +646,7 @@ function render() {
     if (row.kind === 'quote') row.presentation = presentQuote(row.quote, row.meta);
   }
   const sorted = sortRows(allRows);
-  const slice = pageSlice(sorted.length);
+  const slice = displaySlice(sorted.length);
   state.page = slice;
   const rows = sorted.slice(slice.start, slice.stop);
 
@@ -715,7 +659,6 @@ function render() {
         : renderMissingRow(row.meta),
     );
   }
-  renderPager(slice);
 
   const hasRows = rowsEl.childElementCount > 0;
   emptyEl.style.display = hasRows ? 'none' : 'flex';
@@ -753,11 +696,7 @@ function reportHeight() {
     ? Math.round(firstRow.getBoundingClientRect().height) || FALLBACK_ROW_H
     : FALLBACK_ROW_H;
   const bodyH = rows > 0 ? rows * rowH : EMPTY_H;
-  const pagerH =
-    pagerEl && pagerEl.classList.contains('show')
-      ? Math.round(pagerEl.getBoundingClientRect().height) || 15
-      : 0;
-  const desired = barH + headH + bodyH + pagerH + PAD_V;
+  const desired = barH + headH + bodyH + PAD_V;
   window.nrDesktop.contentHeight(desired);
 }
 
@@ -827,9 +766,6 @@ function bind() {
     window.nrDesktop.setClickThrough(next).catch(() => {});
   });
 
-  if (pagePrevBtn) pagePrevBtn.addEventListener('click', () => stepPage(-1));
-  if (pageNextBtn) pageNextBtn.addEventListener('click', () => stepPage(1));
-
   window.nrDesktop.onQuotes((payload) => {
     state.payload = payload || state.payload;
     render();
@@ -840,12 +776,8 @@ function bind() {
       (config.codes || []).join('|') !== (state.config.codes || []).join('|');
     state.config = config || state.config;
     if (codesChanged) {
-      ensureMeta().then(() => {
-        startPaging();
-        render();
-      });
+      ensureMeta().then(() => render());
     } else {
-      startPaging();
       render();
     }
   });
@@ -856,10 +788,7 @@ function bind() {
       state.config = config;
       return ensureMeta();
     })
-    .then(() => {
-      startPaging();
-      render();
-    })
+    .then(() => render())
     .catch(() => render());
 
   window.nrDesktop.refresh().catch(() => {});

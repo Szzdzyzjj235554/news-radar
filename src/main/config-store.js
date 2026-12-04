@@ -11,6 +11,8 @@
  *         Key 只存 userData/secrets.json 的 AI_API_KEY（可用 safeStorage 加密）。
  * 版本 7：新增 theme（浅色系 + 蓝/绿/橙/紫强调色）；面板底色默认改浅色。
  *         旧版遗留的 75% 黑 panelBg 自动迁移为浅色，用户自定义的颜色保留。
+ * 版本 8 后续：theme 扩展到 9 套（6 浅色 + 2 深色）；floatMaxRows 改为
+ *         「只显示前 N 行，不翻页」，floatPaging / floatPageInterval 废弃但保留兼容。
  * 版本 6：新增 visibleCodes —— 浮窗逐只显示/隐藏（对齐 StockWidget 的 checked）。
  *         语义见 DEFAULTS.visibleCodes 注释与 sanitizeVisibleCodes()。
  * 版本 5：浮窗对齐 StockWidget —— columns 扩成 10 个指标（新增 委比/均值/量比/
@@ -30,7 +32,17 @@ const { app } = require('electron');
 const CONFIG_VERSION = 8;
 
 /** 全局配色：浅色系为底，差别只在强调色。顺序即管理窗口下拉顺序。 */
-const THEMES = Object.freeze(['blue', 'green', 'orange', 'purple']);
+const THEMES = Object.freeze([
+  'blue',
+  'teal',
+  'green',
+  'orange',
+  'rose',
+  'purple',
+  'indigo',
+  'graphite',
+  'midnight',
+]);
 const DEFAULT_THEME = 'blue';
 /** 旧版 panelBg 默认 75% 黑，浅色主题下要迁移掉（仅迁移这个精确值）。 */
 const LEGACY_DARK_PANEL_BG = Object.freeze({ r: 0, g: 0, b: 0, a: 191 });
@@ -100,13 +112,13 @@ const DEFAULTS = Object.freeze({
   /** 浮窗显示的列 id 列表（有序） */
   columns: DEFAULT_COLUMNS.slice(),
   /**
-   * 浮窗最多显示的行数。StockWidget float_max_rows 默认 3；
-   * <=0 表示不分页、全显示并保留滚动（老配置的既有能力）。
+   * 浮窗展示行数：>0 = 只显示排序后的前 N 行，单行不换行、不翻页；
+   * <=0 = 按已选数量全部显示，窗口到达高度上限后在内部滚动。
    */
   floatMaxRows: 3,
-  /** 翻页模式：first | manual | auto，StockWidget 默认 manual */
-  floatPaging: 'manual',
-  /** 自动翻页间隔（秒），StockWidget 默认 5 */
+  /** @deprecated 已取消翻页；保留字段兼容旧配置，渲染层不再读取。 */
+  floatPaging: 'first',
+  /** @deprecated 已取消自动翻页。 */
   floatPageInterval: 5,
   /** 当前排序指标 id；null = 按自选顺序 */
   sortKey: null,
@@ -243,9 +255,9 @@ function sanitizeColumns(value) {
 }
 
 function sanitizeFloatMaxRows(value) {
-  // 0 = 不分页（全显示 + 滚动），上限防止有人填 9999 把窗口撑爆
+  // 0 = 按已选数量全部显示 + 滚动；上限 50 防止有人填 9999 把窗口撑爆
   return Number.isFinite(value)
-    ? Math.min(20, Math.max(0, Math.round(value)))
+    ? Math.min(50, Math.max(0, Math.round(value)))
     : DEFAULTS.floatMaxRows;
 }
 

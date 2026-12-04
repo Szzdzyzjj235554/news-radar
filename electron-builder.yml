@@ -19,6 +19,9 @@ files:
 asar: true
 compression: normal
 
+# 直接使用本地 node_modules 里的 Electron，避免构建时从 GitHub 下载（本机网络不稳）
+electronDist: node_modules/electron/dist
+
 win:
   target:
     - target: nsis

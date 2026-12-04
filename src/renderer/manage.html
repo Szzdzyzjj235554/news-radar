@@ -33,9 +33,14 @@
             <span class="field-label">配色</span>
             <select id="theme-select">
               <option value="blue">浅色 · 蓝</option>
+              <option value="teal">浅色 · 青</option>
               <option value="green">浅色 · 绿</option>
               <option value="orange">浅色 · 橙</option>
+              <option value="rose">浅色 · 玫瑰</option>
               <option value="purple">浅色 · 紫</option>
+              <option value="indigo">浅色 · 靛蓝</option>
+              <option value="graphite">深色 · 石墨</option>
+              <option value="midnight">深色 · 午夜蓝</option>
             </select>
           </div>
 
@@ -49,12 +54,12 @@
             </select>
           </div>
 
-          <div class="field">
-            <span class="field-label">浮窗行数</span>
+          <div class="field field-wide">
+            <span class="field-label">浮窗展示行数</span>
             <label class="chk"
-              >最多 <input id="float-max-rows" class="set-num" type="number" min="0" max="20" /> 行<span
+              >显示前 <input id="float-max-rows" class="set-num" type="number" min="0" max="50" /> 行<span
                 class="set-note"
-                >（0 = 全显示并滚动）</span
+                >（0 = 按已选数量全部显示，超出窗口高度可滚动；>0 = 只显示前 N 行，不翻页、不换行）</span
               ></label
             >
           </div>
@@ -64,18 +69,6 @@
             <label class="chk"><input type="checkbox" data-setting="marketTag" />市场标签</label>
             <label class="chk"><input type="checkbox" data-setting="unicolor" />统一颜色</label>
             <label class="chk"><input type="checkbox" data-setting="grid" />网格线</label>
-          </div>
-
-          <div class="field field-wide">
-            <span class="field-label">翻页</span>
-            <select id="float-paging">
-              <option value="first">不翻页（只看第一屏）</option>
-              <option value="manual">手动翻页</option>
-              <option value="auto">自动翻页</option>
-            </select>
-            <label class="chk"
-              >间隔 <input id="float-page-interval" class="set-num" type="number" min="1" max="60" /> 秒</label
-            >
           </div>
 
           <div class="field field-wide">

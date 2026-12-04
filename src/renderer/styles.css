@@ -120,6 +120,8 @@ body {
 #scroll {
   flex: 1;
   overflow-y: auto;
+  /* 展示范围固定为单行：列太挤时宁可省略号，也不横向滚动 / 换行 */
+  overflow-x: hidden;
   min-height: 0;
 }
 
@@ -201,6 +203,7 @@ body {
   border-collapse: collapse;
   font-size: var(--font-size);
   font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 /* 表头：透明底、无竖线、font-weight 600。
@@ -252,6 +255,8 @@ body {
   align-items: center;
   gap: 6px;
   min-width: 0;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 #grid td.name .nm {

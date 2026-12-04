@@ -4,6 +4,7 @@ dist/
 build/
 _shots/
 _probe/
+.builder-cache/
 _srvtmp/
 *.log
 *.tmp

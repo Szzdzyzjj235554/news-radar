@@ -50,7 +50,7 @@ const SCENARIOS = {
   default: {
     columns: ['name', 'price', 'changePct'],
     floatMaxRows: 3,
-    floatPaging: 'manual',
+    floatPaging: 'first',
     floatPageInterval: 5,
   },
   wide: {
@@ -66,8 +66,8 @@ const SCENARIOS = {
       'average',
       'volumeRatio',
     ],
-    floatMaxRows: 3,
-    floatPaging: 'manual',
+    floatMaxRows: 0,
+    floatPaging: 'first',
     floatPageInterval: 5,
   },
 };
@@ -240,26 +240,26 @@ async function runDefault() {
   await sleep(500);
   await shot('b-sort-changePct-desc');
 
-  const before = await evaluate('window.__nrFloatSnapshot().page.index');
-  await click('#page-next');
-  await waitFor(`window.__nrFloatSnapshot().page.index === ${before + 1}`, 8000, '翻到第 2 页');
-  await sleep(500);
-  await shot('d-page2');
+  // 展示范围：设置 N 行就只显示前 N 行，不翻页、不换行。
+  const capped = await evaluate('window.__nrFloatSnapshot()');
+  if (capped.rows.length > 3) throw new Error(`floatMaxRows=3 仍渲染了 ${capped.rows.length} 行`);
+  if (await evaluate('!!document.querySelector("#pager")')) throw new Error('翻页条仍然存在');
 
-  console.log('[step] 切自动翻页');
-  await evaluate('window.nrDesktop.setConfig({ floatPaging: "auto", floatPageInterval: 2 })');
-  console.log('[step] setConfig 返回');
+  console.log('[step] 展示范围 0 = 全部显示并滚动');
+  await evaluate('window.nrDesktop.setConfig({ floatMaxRows: 0 })');
   await waitFor(
-    'window.__nrFloatSnapshot().config.floatPaging === "auto"',
+    'window.__nrFloatSnapshot().rows.length === window.__nrFloatSnapshot().total',
     8000,
-    '切自动翻页',
+    '全部显示',
   );
-  const at = await evaluate('window.__nrFloatSnapshot().page.index');
-  console.log('[step] auto 起始页', at);
-  await waitFor(`window.__nrFloatSnapshot().page.index !== ${at}`, 10000, '自动翻页前进');
-  console.log('[step] 自动翻页已前进');
   await sleep(400);
-  await shot('e-auto-advance');
+  await shot('d-all-rows-scroll');
+
+  console.log('[step] 展示范围 2 = 只显示前 2 行');
+  await evaluate('window.nrDesktop.setConfig({ floatMaxRows: 2 })');
+  await waitFor('window.__nrFloatSnapshot().rows.length === 2', 8000, '只显示 2 行');
+  await sleep(400);
+  await shot('e-two-rows-no-paging');
 }
 
 async function runWide() {
@@ -289,15 +289,9 @@ async function runWide() {
   );
   console.log('[order]', order.map((item) => `${item.index}:${item.key}=${item.value}`).join(' '));
 
-  // 翻到最后一页，确认缺失值（指数无委比）确实沉底而不是被排到前面
-  for (let step = 0; step < 5; step += 1) {
-    const page = await evaluate('window.__nrFloatSnapshot().page');
-    if (page.index >= page.count - 1) break;
-    await click('#page-next');
-    await sleep(500);
-  }
+  // floatMaxRows=0：全部显示，缺失值（指数无委比）应沉底在完整行序的末尾。
   await sleep(400);
-  await shot('j-wide-sort-commi-last-page');
+  await shot('j-wide-sort-commi-all-rows');
 }
 
 (async () => {
@@ -312,11 +306,19 @@ async function runWide() {
     NR_CONFIG_PATH: configPath,
     ELECTRON_ENABLE_LOGGING: '0',
   });
-  child = spawn(electronBin, [ROOT, `--remote-debugging-port=${port}`], {
-    cwd: ROOT,
-    env,
-    stdio: ['ignore', 'pipe', 'pipe'],
-  });
+  child = spawn(
+    electronBin,
+    [
+      ROOT,
+      `--remote-debugging-port=${port}`,
+      `--user-data-dir=${path.join(outDir, 'userdata')}`,
+    ],
+    {
+      cwd: ROOT,
+      env,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
   child.stdout.on('data', (d) => process.stdout.write(`[electron] ${d}`));
   child.stderr.on('data', (d) => process.stderr.write(`[electron] ${d}`));
 

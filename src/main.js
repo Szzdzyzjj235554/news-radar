@@ -120,6 +120,8 @@ let alwaysOnTop = true;
 let lastPayload = { quotes: [], error: null, at: null, missing: [] };
 let lastTaskbarPayload = { quotes: [], error: null, at: null, missing: [] };
 let boundsSaveTimer = null;
+let workAreaClampTimer = null;
+let clampingBounds = false;
 let feedEngine = null;
 let sector = null;
 let hotpool = null;
@@ -210,6 +212,7 @@ function whenReady() {
     // 任务栏条需要跟随显示器变化（拔插显示器、改分辨率、任务栏换边）
     for (const evt of ['display-added', 'display-removed', 'display-metrics-changed']) {
       screen.on(evt, () => {
+        applyWidgetWorkAreaClamp();
         if (config && config.taskbar && config.taskbar.enabled) {
           taskbar.reposition(config);
           pushToTaskbar();
@@ -274,18 +277,55 @@ function whenReady() {
 }
 
 // ---------------------------------------------------------------- 浮窗
+/**
+ * 把浮窗矩形夹进工作区（workArea 已经排除了任务栏）。
+ * 关键作用：无论窗口是从旧配置恢复、被拖到屏幕边缘，还是内容变高，
+ * 都不会有哪怕 1px 落到任务栏下面。窗口比工作区还大时居中放置。
+ */
+function clampToWorkArea(bounds, area) {
+  const margin = 6;
+  const width = Math.min(
+    Math.max(WIDGET_MIN_WIDTH, Math.round(bounds.width)),
+    Math.max(WIDGET_MIN_WIDTH, area.width - margin * 2),
+  );
+  const height = Math.min(
+    Math.max(WIDGET_MIN_HEIGHT, Math.round(bounds.height)),
+    Math.max(WIDGET_MIN_HEIGHT, area.height - margin * 2),
+  );
+  const minX = area.x + margin;
+  const maxX = area.x + area.width - width - margin;
+  const minY = area.y + margin;
+  const maxY = area.y + area.height - height - margin;
+  const x =
+    maxX >= minX
+      ? Math.min(Math.max(Math.round(bounds.x), minX), maxX)
+      : area.x + Math.round((area.width - width) / 2);
+  const y =
+    maxY >= minY
+      ? Math.min(Math.max(Math.round(bounds.y), minY), maxY)
+      : area.y + Math.round((area.height - height) / 2);
+  return { x, y, width, height };
+}
+
 function resolveBounds() {
   const fallback = { x: null, y: null };
-  const display = screen.getPrimaryDisplay();
+  const saved = config.bounds || {};
+  // 优先使用保存位置所在的显示器：多屏 + 拔插显示器后仍能落回可见区域。
+  const display =
+    Number.isFinite(saved.x) && Number.isFinite(saved.y)
+      ? screen.getDisplayMatching({ x: saved.x, y: saved.y, width: 1, height: 1 })
+      : screen.getPrimaryDisplay();
   const area = display.workArea;
   // 宽度由列数决定，不再沿用历史保存值：旧版按 440/456px 存的 bounds 对 3 列明显过宽。
   const cols = Array.isArray(config.columns) && config.columns.length ? config.columns.length : 3;
   const width = Math.max(WIDGET_MIN_WIDTH, WIDGET_BASE_WIDTH + WIDGET_COL_WIDTH * (cols - 3));
-  const height = config.bounds && config.bounds.height ? config.bounds.height : WIDGET_DEFAULT_HEIGHT;
-  const x = config.bounds && Number.isFinite(config.bounds.x) ? config.bounds.x : area.x + area.width - width - 24;
-  const y = config.bounds && Number.isFinite(config.bounds.y) ? config.bounds.y : area.y + 24;
-  return { x, y, width, height, area, fallback };
+  const height = saved && saved.height ? saved.height : WIDGET_DEFAULT_HEIGHT;
+  const x = Number.isFinite(saved.x) ? saved.x : area.x + area.width - width - 24;
+  const y = Number.isFinite(saved.y) ? saved.y : area.y + 24;
+  const bounds = clampToWorkArea({ x, y, width, height }, area);
+  return Object.assign({ area, fallback }, bounds);
 }
+
 
 function createWidget() {
   const b = resolveBounds();
@@ -322,7 +362,10 @@ function createWidget() {
   widget.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
   widget.loadFile(path.join(RENDERER_DIR, 'index.html'));
 
-  widget.on('move', scheduleBoundsSave);
+  widget.on('move', () => {
+    scheduleBoundsSave();
+    scheduleWorkAreaClamp();
+  });
   widget.on('closed', () => {
     widget = null;
   });
@@ -334,6 +377,41 @@ function createWidget() {
 
 function getWidget() {
   return widget && !widget.isDestroyed() ? widget : null;
+}
+
+/**
+ * 兜底校正：窗口被拖动 / 任务栏换边 / 分辨率变化后，重新夹回工作区。
+ * 顺手重申一次置顶层级 —— Windows 上任务栏本身也是 topmost，
+ * 窗口若与任务栏重叠，重新调用 setAlwaysOnTop 能把它抢回最上层。
+ */
+function applyWidgetWorkAreaClamp() {
+  const win = getWidget();
+  if (!win) return;
+  const current = win.getBounds();
+  const display = screen.getDisplayMatching(current);
+  const next = clampToWorkArea(current, display.workArea);
+  if (
+    next.x !== current.x ||
+    next.y !== current.y ||
+    next.width !== current.width ||
+    next.height !== current.height
+  ) {
+    clampingBounds = true;
+    win.setBounds(next);
+    clampingBounds = false;
+  }
+  if (alwaysOnTop && !win.isDestroyed()) {
+    win.setAlwaysOnTop(true, 'screen-saver');
+  }
+}
+
+function scheduleWorkAreaClamp() {
+  if (clampingBounds) return;
+  if (workAreaClampTimer) clearTimeout(workAreaClampTimer);
+  workAreaClampTimer = setTimeout(() => {
+    workAreaClampTimer = null;
+    applyWidgetWorkAreaClamp();
+  }, 220);
 }
 
 /** 透明度：整窗 setOpacity。范围 0.2–1，落在 config.opacity 上。 */
@@ -360,6 +438,8 @@ function showWidget() {
   }
   win.show();
   win.focus();
+  if (alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver');
+  applyWidgetWorkAreaClamp();
   config = configStore.patch(config, { hidden: false });
   pushConfig();
   refreshNow();
@@ -683,15 +763,30 @@ function applyContentHeight(height) {
   if (!win) return;
   const next = Math.round(Number(height) || 0);
   if (!Number.isFinite(next) || next <= 0) return;
-  const area = screen.getDisplayNearestPoint(win.getBounds()).workArea;
+  const bounds = win.getBounds();
+  const area = screen.getDisplayMatching(bounds).workArea;
   // 上限取「屏幕可用高 × 0.6」与 WIDGET_MAX_HEIGHT 的较小者：内容再多也只在
   // 窗口内部滚动，不把整块屏幕吃掉（用户明确反馈 104 只时 605px 太高）。
   const ratioMax = Math.max(WIDGET_MIN_HEIGHT, Math.round(area.height * WIDGET_MAX_HEIGHT_RATIO));
-  const max = Math.min(WIDGET_MAX_HEIGHT, ratioMax);
+  const max = Math.min(WIDGET_MAX_HEIGHT, ratioMax, Math.max(WIDGET_MIN_HEIGHT, area.height - 12));
   const clamped = Math.min(Math.max(next, WIDGET_MIN_HEIGHT), max);
-  const bounds = win.getBounds();
-  if (Math.abs(bounds.height - clamped) < 2) return;
-  win.setBounds({ x: bounds.x, y: bounds.y, width: bounds.width, height: clamped });
+  // 内容变高时窗口默认向下长；若底部会压到任务栏，就把整窗往上推，
+  // 而不是让最后几行藏在任务栏下面。
+  const target = clampToWorkArea(
+    { x: bounds.x, y: bounds.y, width: bounds.width, height: clamped },
+    area,
+  );
+  if (
+    Math.abs(bounds.height - target.height) < 2 &&
+    Math.abs(bounds.x - target.x) < 2 &&
+    Math.abs(bounds.y - target.y) < 2
+  ) {
+    return;
+  }
+  clampingBounds = true;
+  win.setBounds(target);
+  clampingBounds = false;
+  if (alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver');
 }
 
 // ---------------------------------------------------------------- 行情刷新

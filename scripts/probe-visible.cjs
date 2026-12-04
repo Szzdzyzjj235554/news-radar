@@ -317,7 +317,7 @@ function stopChild(child) {
       'baseline-all-visible',
       base.visible.mode === 'all' && base.visible.total === N && base.rows.length === limit,
       `codes=${N} mode=${base.visible.mode} visible=${base.visible.total} rows=${base.rows.length} ` +
-        `pages=${base.page.count} meta="${baseMeta}"`,
+        `no-pager=${!base.page.controls} meta="${baseMeta}"`,
     );
     await widget.shot('v1-baseline-all-visible');
 
@@ -388,9 +388,10 @@ function stopChild(child) {
     record(
       'uncheck-one-live',
       afterUncheckWidget.visible.total === N - 1 &&
-        Math.ceil((N - 1) / limit) === afterUncheckWidget.page.count,
-      `visible ${N}->${afterUncheckWidget.visible.total} pages=${afterUncheckWidget.page.count} ` +
-        `(期望 ${Math.ceil((N - 1) / limit)}) meta="${uncheckMeta}"`,
+        afterUncheckWidget.rows.length === Math.min(N - 1, limit) &&
+        afterUncheckWidget.page.controls === false,
+      `visible ${N}->${afterUncheckWidget.visible.total} rows=${afterUncheckWidget.rows.length} ` +
+        `(期望 ${Math.min(N - 1, limit)}) meta="${uncheckMeta}"`,
     );
     await widget.shot('v2-uncheck-one');
     await manage.shot('v2-manage-uncheck-one');
@@ -526,8 +527,8 @@ function stopChild(child) {
       'select-all-restores',
       restored.visible.mode === 'all' &&
         restored.visible.total === N &&
-        restored.page.count === Math.ceil(N / limit),
-      `mode=${restored.visible.mode} visible=${restored.visible.total} pages=${restored.page.count} ` +
+        restored.page.controls === false,
+      `mode=${restored.visible.mode} visible=${restored.visible.total} rows=${restored.rows.length} ` +
         `meta="${restoreMeta}"`,
     );
     await widget.shot('v5-select-all-restored');
