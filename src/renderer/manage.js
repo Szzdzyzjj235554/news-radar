@@ -116,14 +116,19 @@ function makeItem(record, options) {
     item.appendChild(price);
   }
 
-  if (options && options.action) {
+  // 一行可以有多个动作按钮（例如搜索结果里的「显示」+「添加」）
+  const actions = [];
+  if (options && options.action) actions.push(options.action);
+  if (options && Array.isArray(options.actions)) actions.push(...options.actions);
+  for (const action of actions) {
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = options.action.className || 'del';
-    btn.textContent = options.action.label;
+    btn.className = action.className || 'del';
+    btn.textContent = action.label;
+    if (action.title) btn.title = action.title;
     btn.addEventListener('click', (event) => {
       event.stopPropagation();
-      options.action.handler(record);
+      action.handler(record);
     });
     item.appendChild(btn);
   }
@@ -153,15 +158,34 @@ function renderResults() {
     return;
   }
   const watch = new Set(state.config.codes || []);
+  const shown = new Set(visibleList());
   for (const record of items) {
     const added = watch.has(record.key);
+    const isShown = added && shown.has(record.key);
+    // 已在自选里的票，不再只显示「已添加」：直接给一个「显示」按钮，
+    // 免得用户为了把已有自选放上浮窗，还得在下面列表里逐只翻找勾选。
+    const actions = added
+      ? [
+          {
+            label: isShown ? '✓ 浮窗中' : '显示',
+            className: 'del vis-toggle' + (isShown ? ' on' : ''),
+            title: isShown ? '点击从浮窗隐藏' : '点击在浮窗显示',
+            handler: (rec) => toggleVisible(rec.key, !isShown),
+          },
+        ]
+      : [
+          {
+            label: '＋ 添加',
+            className: 'del',
+            title: '加入自选并显示在浮窗',
+            handler: (rec) => addCode(rec.key),
+          },
+        ];
     resultList.appendChild(
       makeItem(record, {
         disabled: added,
         price: state.quotes.get(record.key) || null,
-        action: added
-          ? { label: '✓ 已添加', className: 'del', handler: () => {} }
-          : { label: '＋ 添加', className: 'del', handler: (rec) => addCode(rec.key) },
+        actions,
       }),
     );
   }
@@ -331,7 +355,7 @@ function renderSettings() {
   if (fontSizeSelect) fontSizeSelect.value = String(cfg.fontSize || 12);
   if (themeSelect) themeSelect.value = cfg.theme || 'blue';
   if (floatMaxRowsInput) {
-    floatMaxRowsInput.value = String(cfg.floatMaxRows == null ? 3 : cfg.floatMaxRows);
+    floatMaxRowsInput.value = String(cfg.floatMaxRows == null ? 5 : cfg.floatMaxRows);
   }
   const bg = cfg.panelBg || { r: 0, g: 0, b: 0, a: 191 };
   for (const input of bgInputs) {
@@ -417,6 +441,8 @@ function saveVisible(next) {
     .then((config) => {
       state.config = config || state.config;
       renderWatch();
+      // 搜索结果里的「显示 / 浮窗中」按钮要即时反映新状态
+      renderResults();
     })
     .catch(() => {});
 }

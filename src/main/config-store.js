@@ -6,6 +6,7 @@
  * 写入用「临时文件 + rename」原子替换，避免写一半被杀掉留下坏 JSON。
  * 配置结构见 DEFAULTS；缺字段自动补默认值。
  *
+ * 版本 9：浮窗默认展示行数 3 → 5（只迁移仍是旧默认 3 的配置）。
  * 版本 8：新增 ai（AI 汇总的 baseURL / model / temperature / timeoutMs / auto）。
  *         API Key 刻意不进 config —— 该文件会被 config:get 广播给所有窗口，
  *         Key 只存 userData/secrets.json 的 AI_API_KEY（可用 safeStorage 加密）。
@@ -29,7 +30,7 @@ const fs = require('fs');
 const path = require('path');
 const { app } = require('electron');
 
-const CONFIG_VERSION = 8;
+const CONFIG_VERSION = 9;
 
 /** 全局配色：浅色系为底，差别只在强调色。顺序即管理窗口下拉顺序。 */
 const THEMES = Object.freeze([
@@ -113,7 +114,7 @@ const DEFAULTS = Object.freeze({
    * 浮窗展示行数：>0 = 只显示排序后的前 N 行，单行不换行、不翻页；
    * <=0 = 按已选数量全部显示，窗口到达高度上限后在内部滚动。
    */
-  floatMaxRows: 3,
+  floatMaxRows: 5,
   /** @deprecated 已取消翻页；保留字段兼容旧配置，渲染层不再读取。 */
   floatPaging: 'first',
   /** @deprecated 已取消自动翻页。 */
@@ -339,6 +340,11 @@ function normalize(raw) {
     ? Math.min(1, Math.max(0.2, cfg.opacity))
     : DEFAULTS.opacity;
   cfg.columns = sanitizeColumns(cfg.columns);
+  // 版本 9：默认展示行数 3 → 5。只迁移「仍是旧默认值 3」的配置，
+  // 用户自己改过的值（0 / 2 / 8 …）一律保留。
+  if (Number(raw && raw.version) < 9 && Number(raw && raw.floatMaxRows) === 3) {
+    cfg.floatMaxRows = DEFAULTS.floatMaxRows;
+  }
   cfg.floatMaxRows = sanitizeFloatMaxRows(cfg.floatMaxRows);
   cfg.floatPaging = sanitizeFloatPaging(cfg.floatPaging);
   cfg.floatPageInterval = sanitizeFloatPageInterval(cfg.floatPageInterval);

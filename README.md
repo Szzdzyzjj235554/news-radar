@@ -53,7 +53,7 @@ npx news-radar codes 浦发银行   # 也支持 pfyh / 600000
 | 多市场 | sh / sz / bj / hk / us，代码表内置，名称 / 代码 / 拼音首字母搜索 |
 | 显示列配置 | 10 个指标按需勾选，默认 名称 / 现价 / 涨幅 |
 | 排序与展示范围 | 点表头按指标排序；设置几行就只显示前 N 行，单行不换行、不翻页；填 0 则按已选数量全部显示（超窗口高度可滚动） |
-| 逐只显隐 | `visibleCodes` 白名单控制哪几只上浮窗（不再只是全显/全隐） |
+| 逐只显隐 | `visibleCodes` 白名单控制哪几只上浮窗（不再只是全显/全隐）；管理窗口的搜索结果里可直接点「显示」把已有自选放上浮窗 |
 | 透明度 | 整窗 `setOpacity`，0.2–1，默认 0.9 |
 | 任务栏行情条 | 贴屏幕上/下/左/右内侧，指数或自选，超宽无缝滚动 |
 | 全局快捷键 | `Ctrl+Alt+F` 显隐浮窗 |
@@ -77,14 +77,14 @@ npx news-radar codes 浦发银行   # 也支持 pfyh / 600000
 
 ---
 
-## 三、配置文件（v8）
+## 三、配置文件（v9）
 
 路径：`%APPDATA%\news-radar-desktop\config.json`，可用 `NR_CONFIG_PATH` 覆盖。
 写入是「临时文件 + rename」原子替换；文件损坏时备份为 `config.json.broken-<时间戳>` 并回退默认值。
 
 ```jsonc
 {
-  "version": 8,
+  "version": 9,
   "codes": ["sh600000", "sz000001"],   // 自选代码键
   "visibleCodes": null,                 // null=全部可见；[]=全不选；数组=白名单
   "bounds": { "x": 1200, "y": 60, "width": 451, "height": 197 },
@@ -93,7 +93,7 @@ npx news-radar codes 浦发银行   # 也支持 pfyh / 600000
   "hidden": false,
   "opacity": 0.9,                       // 0.2–1
   "columns": ["name", "price", "changePct"],
-  "floatMaxRows": 3,                    // >0 = 只显示前 N 行（不翻页、不换行）；<=0 = 全部显示
+  "floatMaxRows": 5,                    // >0 = 只显示前 N 行（不翻页、不换行）；<=0 = 全部显示
   "floatPaging": "first",               // @deprecated 已取消翻页，仅兼容旧配置
   "floatPageInterval": 5,               // @deprecated 已取消自动翻页
   "sortKey": null,                      // null = 按自选顺序

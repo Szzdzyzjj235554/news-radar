@@ -731,6 +731,21 @@ body {
   color: var(--up);
 }
 
+/* 搜索结果里的「显示 / 浮窗中」切换：已在浮窗显示时用强调色标出来 */
+.del.vis-toggle {
+  min-width: 58px;
+  font-size: 12px;
+}
+
+.del.vis-toggle.on {
+  color: var(--accent);
+}
+
+.del.vis-toggle:hover {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
 .empty-block {
   padding: 22px 10px;
   text-align: center;
