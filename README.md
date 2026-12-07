@@ -48,7 +48,7 @@ npx news-radar codes 浦发银行   # 也支持 pfyh / 600000
 
 | 功能 | 说明 |
 | --- | --- |
-| 置顶透明浮窗 | 无边框、可半透明，置顶显示自选行情 |
+| 置顶透明浮窗 | 无边框、可半透明，置顶显示自选行情；可拖到任务栏上方覆盖显示（靠 screen-saver 级置顶压住任务栏） |
 | 自选股行情 | 腾讯优先、新浪补漏；现价 / 涨跌 / 涨幅 / 成交量 / 成交额 / 委比 / 均价 / 量比 / 五档 |
 | 多市场 | sh / sz / bj / hk / us，代码表内置，名称 / 代码 / 拼音首字母搜索 |
 | 显示列配置 | 10 个指标按需勾选，默认 名称 / 现价 / 涨幅 |
@@ -72,7 +72,7 @@ npx news-radar codes 浦发银行   # 也支持 pfyh / 600000
 
 ### 主题
 
-9 套内置配色：浅色 **蓝 / 青 / 绿 / 橙 / 玫瑰 / 紫 / 靛蓝**，深色 **石墨 / 午夜蓝**。
+10 套内置配色：浅色 **蓝 / 青 / 绿 / 橙 / 玫瑰 / 粉 / 紫 / 靛蓝**，深色 **石墨 / 午夜蓝**。
 桌面版在管理窗口切换，安卓版在「设置」页切换，选择持久化。
 
 ---
@@ -99,7 +99,7 @@ npx news-radar codes 浦发银行   # 也支持 pfyh / 600000
   "sortKey": null,                      // null = 按自选顺序
   "sortDescending": true,
   "panelBg": { "r": 255, "g": 255, "b": 255, "a": 230 },
-  "theme": "blue",                      // blue | teal | green | orange | rose | purple | indigo | graphite | midnight
+  "theme": "blue",                      // blue | teal | green | orange | rose | pink | purple | indigo | graphite | midnight
   "unicolor": false,
   "grid": false,
   "marketTag": false,

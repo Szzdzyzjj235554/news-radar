@@ -39,6 +39,7 @@ const THEMES = Object.freeze([
   'green',
   'orange',
   'rose',
+  'pink',
   'purple',
   'indigo',
   'graphite',
@@ -128,7 +129,7 @@ const DEFAULTS = Object.freeze({
    * StockWidget 的 75% 黑是旧版默认值，版本 7 起自动迁移。
    */
   panelBg: { r: 255, g: 255, b: 255, a: 230 },
-  /** 全局配色预设：blue | green | orange | purple */
+  /** 全局配色预设（见 THEMES） */
   theme: DEFAULT_THEME,
   /** 统一颜色：true = 所有指标用文字色；false = 按涨跌着色（选股王既有预期） */
   unicolor: false,

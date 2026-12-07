@@ -118,7 +118,7 @@ let alwaysOnTop = true;
 let lastPayload = { quotes: [], error: null, at: null, missing: [] };
 let lastTaskbarPayload = { quotes: [], error: null, at: null, missing: [] };
 let boundsSaveTimer = null;
-let workAreaClampTimer = null;
+let boundsClampTimer = null;
 let clampingBounds = false;
 let feedEngine = null;
 let sector = null;
@@ -208,7 +208,7 @@ function whenReady() {
     // 任务栏条需要跟随显示器变化（拔插显示器、改分辨率、任务栏换边）
     for (const evt of ['display-added', 'display-removed', 'display-metrics-changed']) {
       screen.on(evt, () => {
-        applyWidgetWorkAreaClamp();
+        applyWidgetBoundsClamp();
         if (config && config.taskbar && config.taskbar.enabled) {
           taskbar.reposition(config);
           pushToTaskbar();
@@ -273,11 +273,11 @@ function whenReady() {
 
 // ---------------------------------------------------------------- 浮窗
 /**
- * 把浮窗矩形夹进工作区（workArea 已经排除了任务栏）。
- * 关键作用：无论窗口是从旧配置恢复、被拖到屏幕边缘，还是内容变高，
- * 都不会有哪怕 1px 落到任务栏下面。窗口比工作区还大时居中放置。
+ * 把浮窗矩形夹进整块显示器（display.bounds，包含任务栏区域）。
+ * 允许浮窗覆盖到任务栏上方：窗口是 screen-saver 级置顶，会画在任务栏之上；
+ * 只留 6px 边距，保证无论怎么拖都还能抓得住窗口，不会整块跑出屏幕。
  */
-function clampToWorkArea(bounds, area) {
+function clampToDisplay(bounds, area) {
   const margin = 6;
   const width = Math.min(
     Math.max(WIDGET_MIN_WIDTH, Math.round(bounds.width)),
@@ -310,14 +310,16 @@ function resolveBounds() {
     Number.isFinite(saved.x) && Number.isFinite(saved.y)
       ? screen.getDisplayMatching({ x: saved.x, y: saved.y, width: 1, height: 1 })
       : screen.getPrimaryDisplay();
-  const area = display.workArea;
+  // 默认位置参考工作区（不主动压任务栏），但允许的边界是整块显示器。
+  const workArea = display.workArea;
+  const area = display.bounds;
   // 宽度由列数决定，不再沿用历史保存值：旧版按 440/456px 存的 bounds 对 3 列明显过宽。
   const cols = Array.isArray(config.columns) && config.columns.length ? config.columns.length : 3;
   const width = Math.max(WIDGET_MIN_WIDTH, WIDGET_BASE_WIDTH + WIDGET_COL_WIDTH * (cols - 3));
   const height = saved && saved.height ? saved.height : WIDGET_DEFAULT_HEIGHT;
-  const x = Number.isFinite(saved.x) ? saved.x : area.x + area.width - width - 24;
-  const y = Number.isFinite(saved.y) ? saved.y : area.y + 24;
-  const bounds = clampToWorkArea({ x, y, width, height }, area);
+  const x = Number.isFinite(saved.x) ? saved.x : workArea.x + workArea.width - width - 24;
+  const y = Number.isFinite(saved.y) ? saved.y : workArea.y + 24;
+  const bounds = clampToDisplay({ x, y, width, height }, area);
   return Object.assign({ area, fallback }, bounds);
 }
 
@@ -359,7 +361,7 @@ function createWidget() {
 
   widget.on('move', () => {
     scheduleBoundsSave();
-    scheduleWorkAreaClamp();
+    scheduleBoundsClamp();
   });
   widget.on('closed', () => {
     widget = null;
@@ -375,16 +377,16 @@ function getWidget() {
 }
 
 /**
- * 兜底校正：窗口被拖动 / 任务栏换边 / 分辨率变化后，重新夹回工作区。
- * 顺手重申一次置顶层级 —— Windows 上任务栏本身也是 topmost，
- * 窗口若与任务栏重叠，重新调用 setAlwaysOnTop 能把它抢回最上层。
+ * 兜底校正：窗口被拖动 / 任务栏换边 / 分辨率变化后，夹回整块显示器可视范围。
+ * 允许浮窗覆盖任务栏；每次移动后重申 screen-saver 级置顶，
+ * 保证它画在任务栏之上，而不是被任务栏盖住。
  */
-function applyWidgetWorkAreaClamp() {
+function applyWidgetBoundsClamp() {
   const win = getWidget();
   if (!win) return;
   const current = win.getBounds();
   const display = screen.getDisplayMatching(current);
-  const next = clampToWorkArea(current, display.workArea);
+  const next = clampToDisplay(current, display.bounds);
   if (
     next.x !== current.x ||
     next.y !== current.y ||
@@ -400,12 +402,12 @@ function applyWidgetWorkAreaClamp() {
   }
 }
 
-function scheduleWorkAreaClamp() {
+function scheduleBoundsClamp() {
   if (clampingBounds) return;
-  if (workAreaClampTimer) clearTimeout(workAreaClampTimer);
-  workAreaClampTimer = setTimeout(() => {
-    workAreaClampTimer = null;
-    applyWidgetWorkAreaClamp();
+  if (boundsClampTimer) clearTimeout(boundsClampTimer);
+  boundsClampTimer = setTimeout(() => {
+    boundsClampTimer = null;
+    applyWidgetBoundsClamp();
   }, 220);
 }
 
@@ -434,7 +436,7 @@ function showWidget() {
   win.show();
   win.focus();
   if (alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver');
-  applyWidgetWorkAreaClamp();
+  applyWidgetBoundsClamp();
   config = configStore.patch(config, { hidden: false });
   pushConfig();
   refreshNow();
@@ -719,15 +721,20 @@ function applyContentHeight(height) {
   const next = Math.round(Number(height) || 0);
   if (!Number.isFinite(next) || next <= 0) return;
   const bounds = win.getBounds();
-  const area = screen.getDisplayMatching(bounds).workArea;
+  const display = screen.getDisplayMatching(bounds);
+  const area = display.bounds;
+  const workArea = display.workArea;
   // 上限取「屏幕可用高 × 0.6」与 WIDGET_MAX_HEIGHT 的较小者：内容再多也只在
   // 窗口内部滚动，不把整块屏幕吃掉（用户明确反馈 104 只时 605px 太高）。
-  const ratioMax = Math.max(WIDGET_MIN_HEIGHT, Math.round(area.height * WIDGET_MAX_HEIGHT_RATIO));
-  const max = Math.min(WIDGET_MAX_HEIGHT, ratioMax, Math.max(WIDGET_MIN_HEIGHT, area.height - 12));
+  const ratioMax = Math.max(WIDGET_MIN_HEIGHT, Math.round(workArea.height * WIDGET_MAX_HEIGHT_RATIO));
+  const max = Math.min(
+    WIDGET_MAX_HEIGHT,
+    ratioMax,
+    Math.max(WIDGET_MIN_HEIGHT, workArea.height - 12),
+  );
   const clamped = Math.min(Math.max(next, WIDGET_MIN_HEIGHT), max);
-  // 内容变高时窗口默认向下长；若底部会压到任务栏，就把整窗往上推，
-  // 而不是让最后几行藏在任务栏下面。
-  const target = clampToWorkArea(
+  // 内容变高时窗口默认向下长；并能覆盖任务栏（窗口置顶层级高于任务栏）。
+  const target = clampToDisplay(
     { x: bounds.x, y: bounds.y, width: bounds.width, height: clamped },
     area,
   );
@@ -875,9 +882,15 @@ function pushConfig() {
 /** 非透明窗口的原生底色：避免浅色页面加载前闪一下深色。 */
 const THEME_NATIVE_BG = {
   blue: '#f5f8fd',
+  teal: '#f2fbfa',
   green: '#f4faf6',
   orange: '#fdf8f3',
+  rose: '#fdf6f8',
+  pink: '#fef6f9',
   purple: '#f9f7fd',
+  indigo: '#f5f6fd',
+  graphite: '#14171c',
+  midnight: '#0f1724',
 };
 
 function applyNativeTheme() {

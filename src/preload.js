@@ -137,6 +137,7 @@ const THEME_NAMES = [
   'green',
   'orange',
   'rose',
+  'pink',
   'purple',
   'indigo',
   'graphite',
