@@ -302,6 +302,17 @@ function clampToDisplay(bounds, area) {
   return { x, y, width, height };
 }
 
+/**
+ * 浮窗宽度只由列数决定。所有 setBounds 都必须传这个值，绝不能回读 getBounds().width：
+ * Windows 在非整数 DPI 缩放（本机 175%）下会把物理像素向上取整，getBounds() 再把 DIP
+ * 向上取整，于是「取当前宽度 → 原样设回去」每调用一次就多 1px，浮窗会一直向右变宽。
+ * 用固定值后请求宽度始终是 280/360/…（×1.75 全是整数物理像素），不会再累积漂移。
+ */
+function widgetWidth() {
+  const cols = Array.isArray(config.columns) && config.columns.length ? config.columns.length : 3;
+  return Math.max(WIDGET_MIN_WIDTH, WIDGET_BASE_WIDTH + WIDGET_COL_WIDTH * (cols - 3));
+}
+
 function resolveBounds() {
   const fallback = { x: null, y: null };
   const saved = config.bounds || {};
@@ -314,8 +325,7 @@ function resolveBounds() {
   const workArea = display.workArea;
   const area = display.bounds;
   // 宽度由列数决定，不再沿用历史保存值：旧版按 440/456px 存的 bounds 对 3 列明显过宽。
-  const cols = Array.isArray(config.columns) && config.columns.length ? config.columns.length : 3;
-  const width = Math.max(WIDGET_MIN_WIDTH, WIDGET_BASE_WIDTH + WIDGET_COL_WIDTH * (cols - 3));
+  const width = widgetWidth();
   const height = saved && saved.height ? saved.height : WIDGET_DEFAULT_HEIGHT;
   const x = Number.isFinite(saved.x) ? saved.x : workArea.x + workArea.width - width - 24;
   const y = Number.isFinite(saved.y) ? saved.y : workArea.y + 24;
@@ -386,11 +396,15 @@ function applyWidgetBoundsClamp() {
   if (!win) return;
   const current = win.getBounds();
   const display = screen.getDisplayMatching(current);
-  const next = clampToDisplay(current, display.bounds);
+  // 宽度用列数算出的固定值，不用 current.width：后者可能已被 DPI 取整放大。
+  const next = clampToDisplay(
+    { x: current.x, y: current.y, width: widgetWidth(), height: current.height },
+    display.bounds,
+  );
   if (
     next.x !== current.x ||
     next.y !== current.y ||
-    next.width !== current.width ||
+    Math.abs(next.width - current.width) > 2 ||
     next.height !== current.height
   ) {
     clampingBounds = true;
@@ -688,8 +702,7 @@ function onConfigChanged(patch) {
   }
   if (Object.prototype.hasOwnProperty.call(patch, 'columns')) {
     // 运行中改列数：宽度按列数算（与 resolveBounds 同一口径），高度不动。
-    const cols = config.columns?.length || 3;
-    const width = Math.max(WIDGET_MIN_WIDTH, WIDGET_BASE_WIDTH + WIDGET_COL_WIDTH * (cols - 3));
+    const width = widgetWidth();
     const win = getWidget();
     const b = win?.getBounds();
     if (win && b && Math.abs(b.width - width) > 1) {
@@ -704,7 +717,11 @@ function saveBounds() {
   if (!win) return;
   try {
     const bounds = win.getBounds();
-    config = configStore.patch(config, { bounds });
+    // 宽高里只有高度是内容驱动的；宽度落盘用列数固定值，避免把 DPI 取整后的
+    // 「虚胖宽度」写进配置，下次排查时误以为用户改过列宽。
+    config = configStore.patch(config, {
+      bounds: Object.assign({}, bounds, { width: widgetWidth() }),
+    });
   } catch (err) {
     console.warn('[bounds] 保存失败：', err);
   }
@@ -734,11 +751,13 @@ function applyContentHeight(height) {
   );
   const clamped = Math.min(Math.max(next, WIDGET_MIN_HEIGHT), max);
   // 内容变高时窗口默认向下长；并能覆盖任务栏（窗口置顶层级高于任务栏）。
+  // 宽度用固定值 widgetWidth()，绝不回读 bounds.width（见该函数注释：会逐次 +1px）。
   const target = clampToDisplay(
-    { x: bounds.x, y: bounds.y, width: bounds.width, height: clamped },
+    { x: bounds.x, y: bounds.y, width: widgetWidth(), height: clamped },
     area,
   );
   if (
+    Math.abs(bounds.width - target.width) <= 2 &&
     Math.abs(bounds.height - target.height) < 2 &&
     Math.abs(bounds.x - target.x) < 2 &&
     Math.abs(bounds.y - target.y) < 2
