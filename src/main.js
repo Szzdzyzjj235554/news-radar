@@ -135,7 +135,19 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.on('second-instance', () => {
-    showWidget();
+    // 再次启动 exe 只应「显示并聚焦」浮窗；旧逻辑调 showWidget() 是显隐切换，
+    // 浮窗本来可见时会被藏起来，用户会以为程序打不开。
+    const win = getWidget();
+    if (!win) return;
+    if (!win.isVisible()) {
+      showWidget();
+      return;
+    }
+    win.show();
+    win.focus();
+    if (alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver');
+    config = configStore.patch(config, { hidden: false });
+    pushConfig();
   });
   whenReady();
 }
