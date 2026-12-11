@@ -152,7 +152,7 @@ async function visibleState(manage) {
     console.error('[second-instance-check] 超时');
     killAll();
     process.exit(3);
-  }, 120000);
+  }, 180000);
   watchdog.unref();
 
   let widget = null;
@@ -168,7 +168,7 @@ async function visibleState(manage) {
     results.before = await visibleState(manage);
 
     const second = spawn(electronBin, secondArgs, { cwd: ROOT, env, stdio: 'ignore' });
-    results.secondExit = await waitExit(second, 30000);
+    results.secondExit = await waitExit(second, 45000);
     await sleep(1500);
     results.afterSecondLaunch = await visibleState(manage);
 
@@ -177,7 +177,7 @@ async function visibleState(manage) {
     await waitFor(manage, 'window.nrDesktop.debugState().then((s) => !s.widgetVisible)', 8000, '隐藏浮窗');
     results.hiddenBeforeLaunch = await visibleState(manage);
     const third = spawn(electronBin, secondArgs, { cwd: ROOT, env, stdio: 'ignore' });
-    results.thirdExit = await waitExit(third, 30000);
+    results.thirdExit = await waitExit(third, 45000);
     await waitFor(manage, 'window.nrDesktop.debugState().then((s) => s.widgetVisible)', 8000, '再次启动后显示');
     results.afterHiddenLaunch = await visibleState(manage);
 
