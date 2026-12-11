@@ -1,7 +1,7 @@
 {
   "name": "news-radar-desktop",
   "productName": "news-radar-desktop",
-  "version": "1.3.6",
+  "version": "1.3.7",
   "description": "选股王桌面版：置顶透明浮窗盯盘 + 多市场代码表（数据源直连，不依赖服务端）",
   "main": "src/main.js",
   "author": "news-radar",
@@ -15,7 +15,11 @@
     "probe:feed": "node scripts/probe-feed.cjs",
     "probe:sectors": "node scripts/probe-sectors.cjs",
     "capture": "node scripts/capture.cjs",
-    "flatten": "python scripts/flatten_shots.py"
+    "flatten": "python scripts/flatten_shots.py",
+    "verify": "node scripts/verify/run-all.cjs",
+    "verify:full": "node scripts/verify/run-all.cjs --full",
+    "verify:packaged": "node scripts/verify/run-all.cjs --packaged",
+    "soak": "node scripts/verify/soak.cjs"
   },
   "devDependencies": {
     "electron": "45.4.1",
