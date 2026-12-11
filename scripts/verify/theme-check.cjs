@@ -91,7 +91,7 @@ async function waitFor(expression, timeoutMs, label) {
 }
 
 async function connect() {
-  const deadline = Date.now() + 25000;
+  const deadline = Date.now() + 45000;
   let page = null;
   while (Date.now() < deadline) {
     try {
@@ -138,7 +138,7 @@ function kill() {
     console.error('[theme-check] 超时');
     kill();
     process.exit(3);
-  }, 60000);
+  }, 120000);
   watchdog.unref();
 
   try {

@@ -81,7 +81,7 @@ function makeClient() {
 }
 
 async function connectPage(pattern, label) {
-  const deadline = Date.now() + 25000;
+  const deadline = Date.now() + 45000;
   let page = null;
   while (Date.now() < deadline) {
     try {
@@ -152,7 +152,7 @@ function resultButton(key) {
     console.error('[manage-check] 超时');
     kill();
     process.exit(3);
-  }, 90000);
+  }, 150000);
   watchdog.unref();
 
   const results = {};

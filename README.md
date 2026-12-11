@@ -206,7 +206,7 @@ python scripts/analyze_shots.py       # 像素级校验（四角 alpha、白边�
 
 ```bash
 npm run verify              # 核心三项：宽度压力、生命周期扫查、二次启动
-npm run verify:full         # 追加主题 / 管理窗口 / 粉色主题与任务栏覆盖
+npm run verify:full         # 追加主题 / 管理窗口 / 粉色主题 / 功能冒烟
 npm run verify:packaged     # 用 dist 里最新 portable 产物跑核心三项
 npm run soak                # 30 分钟长时采样（SOAK_MINUTES=60 可改）
 ```
@@ -214,7 +214,11 @@ npm run soak                # 30 分钟长时采样（SOAK_MINUTES=60 可改）
 `verify` 系列不满足于瞬时快照：会交替注入内容高度、反复切主题/列数/显隐，
 再自然刷新 20 秒，断言窗口宽高与位置全程不漂移；`soak` 每 15 秒记录几何尺寸、
 渲染层 `innerWidth`、JS 堆和进程树内存，专门抓缓慢漂移与慢泄漏。
+`app-smoke` 另外验证行情刷新、快讯/板块/热点池数据、任务栏条四边、托盘与快捷键配置。
 结果写到 `_shots/<name>/result.json`。
+
+> portable 版共用 `%TEMP%` 下的解包目录；如果在解包过程中被强杀，目录可能残缺，
+> 表现为再次启动只留下启动器、界面不出来。删掉该临时目录再启动即可重新解包。
 
 ---
 

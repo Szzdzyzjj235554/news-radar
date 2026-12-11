@@ -91,7 +91,7 @@ function makeClient() {
 }
 
 async function connectPage(pattern, label) {
-  const deadline = Date.now() + 30000;
+  const deadline = Date.now() + 45000;
   let page = null;
   while (Date.now() < deadline) {
     try {

@@ -57,6 +57,12 @@ const CHECKS = [
     group: 'full',
     desc: '管理窗口搜索直接显隐',
   },
+  {
+    name: 'app-smoke',
+    script: 'app-smoke.cjs',
+    group: 'full',
+    desc: '行情刷新 / 面板数据 / 任务栏四边',
+  },
 ];
 
 if (has('--list')) {
@@ -103,6 +109,10 @@ if (has('--packaged')) {
 }
 
 const results = [];
+/** 同步休眠，等上一个 portable 实例完全释放解包目录再启动下一个。 */
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
 for (const item of selected) {
   const started = Date.now();
   console.log(`\n[verify] ▶ ${item.name}（${item.desc}）`);
@@ -116,6 +126,9 @@ for (const item of selected) {
   results.push({ name: item.name, code, seconds });
   if (code !== 0) console.error(`[verify] ✗ ${item.name} 退出码 ${code}`);
   else console.log(`[verify] ✓ ${item.name}（${seconds}s）`);
+  // portable 版所有用例共用同一个解包目录，上一个实例刚退出时立刻启动下一个
+  // 会排队等解包，偶尔超过 CDP 连接超时。留 3 秒缓冲。
+  if (item !== selected[selected.length - 1]) sleepSync(3000);
 }
 
 console.log('\n[verify] 汇总');
