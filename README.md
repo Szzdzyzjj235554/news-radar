@@ -64,7 +64,7 @@ npx news-radar codes 浦发银行   # 也支持 pfyh / 600000
 | 窗口 | 内容 |
 | --- | --- |
 | 快讯雷达 | 金十 / 同花顺 / 东财 / 新浪多源抓取、跨源事件去重、利好个股关联 |
-| 板块 · 题材 | 腾讯板块字典 + 同花顺行业/概念/风格/地区排行，领涨股、资金流，题材扩散链路 |
+| 题材排行 | 题材扩散链路 + 板块涨幅锚定，领涨股按涨幅展开（板块排行界面已移除，板块数据只作为锚定来源） |
 | 热点池 | 涨停池 / 炸板 / 跌停 / 龙虎榜 / 同花顺热榜，合并计数、市场情绪评分 |
 | AI 汇总 | OpenAI 兼容接口，把快讯 / 板块 / 热点池打包成上下文生成摘要；**配置里的模型列表可见可点选** |
 
@@ -177,7 +177,7 @@ src/
   main.js                 主进程：窗口、托盘、快捷键、刷新循环、IPC
   preload.js              白名单 contextBridge
   main/                   数据引擎 + 桌面外壳（config-store / feed / sector / hotpool / ai / quotes / codetable / taskbar / capture …）
-  renderer/               浮窗、任务条、管理、快讯、板块、热点池、AI 七个界面
+  renderer/               浮窗、任务条、管理、快讯、题材排行、热点池、AI 六个界面
 resources/codetable/      代码表数据源
 packages/engine/          npm 数据引擎 + CLI（lib/ 为生成物）
 apps/mobile/              公开安卓版（React Native，复用 packages/engine）

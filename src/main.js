@@ -61,7 +61,7 @@ const sectorNet = require('./main/sector-net');
 const sectorThs = require('./main/sector-ths');
 const sectorSources = require('./main/sector-sources');
 const sectorEngine = require('./main/sector-engine');
-const sectorWindow = require('./main/sector-window');
+const themeWindow = require('./main/theme-window');
 const themeRank = require('./main/theme-rank');
 const hotpoolEngine = require('./main/hotpool-engine');
 const hotpoolWindow = require('./main/hotpool-window');
@@ -533,13 +533,7 @@ function rebuildTrayMenu() {
     { label: `显示 / 隐藏（${HOTKEY_TOGGLE}）`, click: () => showWidget() },
     { label: '快讯…', click: () => openFeed() },
     { label: 'AI 汇总…', click: () => openAi() },
-    {
-      label: '板块 / 题材',
-      submenu: [
-        { label: '板块…', click: () => openSector('sector') },
-        { label: '题材排行…', click: () => openTheme() },
-      ],
-    },
+    { label: '题材排行…', click: () => openTheme() },
     {
       label: '热点池',
       submenu: [
@@ -904,7 +898,7 @@ function pushQuotes() {
 
 function pushConfig() {
   // 配色由 preload.js 直接订阅 'config' 应用，所以必须广播到所有窗口，
-  // 不能只发浮窗和管理窗（快讯 / 板块 / 题材 / 热点池也要跟着换色）。
+  // 不能只发浮窗和管理窗（快讯 / 题材 / 热点池也要跟着换色）。
   for (const win of BrowserWindow.getAllWindows()) {
     if (!win.isDestroyed()) win.webContents.send('config', config);
   }
@@ -1009,7 +1003,6 @@ function createSectorEngine() {
     fundflow,
     directory,
     onPoll: () => {
-      pushSector();
       autoPushTheme();
     },
   });
@@ -1024,27 +1017,6 @@ function createHotpoolEngine() {
     cacheDir: app.getPath('userData'),
     logger: hotpoolLogger,
     onPoll: () => pushHotpool(),
-  });
-}
-
-function pushSector() {
-  if (!sector) return;
-  sectorWindow.push(sector.payload(200));
-}
-
-/** 板块与题材共用一个窗口；view 决定打开后停在哪个视图。 */
-function openSector(view) {
-  sectorWindow.open({
-    preloadPath: PRELOAD,
-    rendererDir: RENDERER_DIR,
-    view,
-    push: () => {
-      pushSector();
-      // 题材视图不在启动页：补一份已算好的快照。首次加载由 theme.js 自己走 theme:list。
-      if (sectorWindow.getView() === 'theme' && lastThemePayload) {
-        sectorWindow.pushTheme(lastThemePayload);
-      }
-    },
   });
 }
 
@@ -1175,23 +1147,25 @@ function findBoardFromSector(name) {
  */
 async function computeTheme(opts = {}) {
   if (!themeRanker) return null;
-  lastThemeAutoPushAt = Date.now();
   const gen = ++themeGen;
   const payload = await themeRanker.getThemeRanking({
     sort: opts.sort || 'board',
     limit: Number.isFinite(opts.limit) ? opts.limit : 0,
     force: opts.force === true,
-    onProgress: (p) => sectorWindow.pushTheme({ type: 'progress', gen, ...p }),
+    onProgress: (p) => themeWindow.pushTheme({ type: 'progress', gen, ...p }),
   });
   if (payload) payload.gen = gen;
   lastThemePayload = payload;
+  // 只有成功才记节流时间：板块缓存还没就绪时失败一次，下一轮板块轮询要能自动重试，
+  // 不能被 5 分钟节流挡住（首次打开窗口常见）。
+  if (payload && payload.ok !== false) lastThemeAutoPushAt = Date.now();
   return payload;
 }
 
 async function refreshTheme(opts = {}) {
   try {
     const payload = await computeTheme(opts);
-    if (payload) sectorWindow.pushTheme(payload);
+    if (payload) themeWindow.pushTheme(payload);
     return payload;
   } catch (e) {
     const msg = e && e.message ? e.message : String(e);
@@ -1202,15 +1176,21 @@ async function refreshTheme(opts = {}) {
 
 /** 窗口开着时跟随板块轮询补推（节流，避免每轮都重拉 2,296 只行情）。 */
 function autoPushTheme() {
-  // 题材与板块同窗：只有停在题材视图时才做低频补推，板块视图不白算。
-  if (!sectorWindow.getWindow() || sectorWindow.getView() !== 'theme') return;
+  if (!themeWindow.getWindow()) return;
   const nowMs = Date.now();
   if (nowMs - lastThemeAutoPushAt < THEME_AUTO_PUSH_MS) return;
   void refreshTheme();
 }
 
 function openTheme() {
-  openSector('theme');
+  themeWindow.open({
+    preloadPath: PRELOAD,
+    rendererDir: RENDERER_DIR,
+    push: () => {
+      // 首次加载由 theme.js 自己走 theme:list；这里补一份已算好的快照。
+      if (lastThemePayload) themeWindow.pushTheme(lastThemePayload);
+    },
+  });
   // 板块涨幅还没就绪：后台补一轮板块，回来后 autoPushTheme 会推给开着的窗口。
   if (!sectorHasBoardRanks() && sector) {
     void sector.poll({ force: true }).catch(() => {});
@@ -1327,6 +1307,9 @@ function openManage(force) {
   manageWindow.loadFile(path.join(RENDERER_DIR, 'manage.html'));
   console.log(`[manage] 已创建窗口 id=${manageWindow.id}`);
   manageWindow.on('close', () => console.warn('[manage] close 事件'));
+  manageWindow.webContents.on('render-process-gone', (_e, details) => {
+    console.warn(`[manage] 渲染进程退出：${details && details.reason}`);
+  });
   manageWindow.on('closed', () => {
     console.warn('[manage] 窗口已关闭');
     manageWindow = null;
@@ -1356,20 +1339,7 @@ function ipcInit() {
     openFeed();
     return true;
   });
-  // 端侧板块：列表 / 立即刷新 / 打开窗口
-  ipcMain.handle('sector:list', async (_event, opts) => (sector ? sector.list(opts || {}) : null));
-  ipcMain.handle('sector:refresh', async () => {
-    if (!sector) return null;
-    const r = await sector.poll({ force: true });
-    return r.payload;
-  });
-  ipcMain.handle('sector:open', () => {
-    openSector();
-    return true;
-  });
-  // 渲染层切视图时上报；主进程只在题材视图可见时做低频补推。
-  ipcMain.on('sector:tab', (_event, view) => sectorWindow.setView(view));
-  // 端侧题材排行：列表 / 立即重算 / 打开窗口（与板块共用一个窗口）。
+  // 端侧题材排行：列表 / 立即重算 / 打开窗口（板块数据只作为锚定来源，不再有独立界面）。
   ipcMain.handle('theme:list', async (_event, opts) => {
     if (!themeRanker) return null;
     const payload = await computeTheme(opts || {});
@@ -1495,7 +1465,7 @@ function ipcInit() {
       hotpool: hotpool ? hotpool.status() : null,
       theme: {
         ready: Boolean(themeRanker),
-        windowOpen: Boolean(sectorWindow.getWindow()) && sectorWindow.getView() === 'theme',
+        windowOpen: Boolean(themeWindow.getWindow()),
         cache: themeRanker ? themeRanker.cacheStatus() : null,
         last: lastThemePayload
           ? {

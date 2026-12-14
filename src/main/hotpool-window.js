@@ -1,7 +1,7 @@
 'use strict';
 
 /**
- * 「热点池」窗口 —— 普通 BrowserWindow（非浮窗），照 src/main/sector-window.js 的形状。
+ * 「热点池」窗口 —— 普通 BrowserWindow（非浮窗），照 src/main/feed-window.js 的形状。
  *
  * 一个窗口四个 tab：热点池 / 连板梯队 / 龙虎榜 / 情绪。
  * 托盘菜单有四个入口（热点池… / 连板梯队… / 龙虎榜… / 情绪…），都开这同一个窗口，

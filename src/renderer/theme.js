@@ -186,7 +186,7 @@
       const code = payload.code || 'ERROR';
       if (rows.length) stateEl.textContent = `行情不可用（${code}）· 已显示行，缺失为「—」`;
       else stateEl.textContent = `${code === 'BOARDS_MEMBERS_MISSING' || payload.needBoardsRefresh
-        ? '板块成分股缓存缺失或过期，请先在「板块」窗口刷新'
+        ? '板块成分股缓存缺失或过期，请点「刷新」重算'
         : `读取失败（${code}）`}`;
       return;
     }

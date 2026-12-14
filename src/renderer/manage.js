@@ -219,7 +219,12 @@ function renderWatch() {
     watchList.appendChild(empty);
     return;
   }
-  for (const key of codes) {
+  // 浮窗中显示的排前面（稳定的二分区：组内仍按 codes 原顺序）。
+  // 只影响渲染顺序，绝不改 config.codes —— 浮窗行序和持久化顺序都以 codes 为基准。
+  const displayKeys = codes
+    .filter((key) => shownSet.has(key))
+    .concat(codes.filter((key) => !shownSet.has(key)));
+  for (const key of displayKeys) {
     const meta =
       state.meta.get(key) ||
       (state.results.items || []).find((r) => r.key === key) || {

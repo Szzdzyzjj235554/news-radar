@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'"
+    />
+    <title>题材排行 - 选股王桌面版</title>
+    <link rel="stylesheet" href="palette.css" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div id="theme">
+      <header>
+        <h1>题材排行</h1>
+        <span id="themeState" class="hint">加载中…</span>
+        <button id="themeRefresh" type="button">刷新</button>
+      </header>
+      <div id="themeMeta" class="theme-meta"></div>
+      <div id="themeBody" class="theme-body">
+        <table>
+          <thead>
+            <tr>
+              <th class="col-rank">#</th>
+              <th class="col-name">题材</th>
+              <th class="num col-board-pct">板块涨幅</th>
+              <th class="col-board">锚定板块</th>
+              <th class="col-top">领涨股（按涨幅排序，含具体涨幅）</th>
+            </tr>
+          </thead>
+          <tbody id="themeRows"></tbody>
+        </table>
+        <div id="themeEmpty" class="theme-empty" hidden>暂无数据</div>
+      </div>
+    </div>
+    <script src="theme.js"></script>
+  </body>
+</html>

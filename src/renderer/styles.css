@@ -1014,9 +1014,9 @@ body {
   text-decoration: underline;
 }
 
-/* ---------------------------------------------------------------- 板块窗口 */
+/* ---------------------------------------------------------------- 题材排行窗口 */
 /* 与快讯窗口同一套令牌与实心底；表格列宽固定，缺失值显示「—」不占位。 */
-#sector {
+#theme {
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -1024,7 +1024,7 @@ body {
   user-select: text;
 }
 
-#sector header {
+#theme header {
   display: flex;
   align-items: center;
   gap: 10px;
@@ -1032,12 +1032,12 @@ body {
   border-bottom: 1px solid var(--line);
 }
 
-#sector h1 {
+#theme h1 {
   margin: 0;
   font-size: 15px;
 }
 
-#sector .hint {
+#theme .hint {
   flex: 1;
   min-width: 0;
   color: var(--muted);
@@ -1047,7 +1047,6 @@ body {
   white-space: nowrap;
 }
 
-#sectorRefresh,
 #themeRefresh {
   flex: none;
   padding: 4px 12px;
@@ -1059,89 +1058,17 @@ body {
   cursor: pointer;
 }
 
-#sectorRefresh:hover,
 #themeRefresh:hover {
   border-color: var(--accent);
 }
 
-#sectorRefresh:disabled,
 #themeRefresh:disabled {
   opacity: 0.55;
   cursor: default;
 }
 
-/* 顶层视图 tab：板块 / 题材共用窗口，和下面的板块分类 tab 不是一个层级 */
-.view-tabs {
-  display: flex;
-  gap: 4px;
+#theme .theme-meta {
   flex: none;
-  padding: 8px 12px 0;
-  border-bottom: 1px solid var(--line-strong);
-}
-
-.view-tab {
-  padding: 5px 14px;
-  border: 1px solid transparent;
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.view-tab:hover {
-  color: var(--text);
-}
-
-.view-tab.active {
-  border-color: var(--line-strong);
-  background: var(--bg-raised);
-  color: var(--text);
-  font-weight: 600;
-}
-
-.view-pane {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
-}
-
-/* 覆盖 UA 的 [hidden]{display:none}：.view-pane 自带 display:flex */
-.view-pane[hidden] {
-  display: none;
-}
-
-.sector-tabs {
-  display: flex;
-  gap: 6px;
-  padding: 8px 12px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.sector-tab {
-  padding: 4px 12px;
-  border: 1px solid var(--line);
-  border-bottom: none;
-  border-radius: 6px 6px 0 0;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.sector-tab:hover {
-  color: var(--text);
-}
-
-.sector-tab.active {
-  background: var(--bg-raised);
-  color: var(--text);
-  border-color: var(--line-strong);
-}
-
-.sector-meta {
   padding: 6px 12px;
   border-bottom: 1px solid var(--line);
   color: var(--muted);
@@ -1151,20 +1078,21 @@ body {
   white-space: nowrap;
 }
 
-.sector-body {
+#theme .theme-body {
   flex: 1;
   overflow: auto;
   min-height: 0;
 }
 
-#sector table {
+#theme table {
   width: 100%;
   border-collapse: collapse;
   font-size: 12px;
   font-variant-numeric: tabular-nums;
+  table-layout: fixed;
 }
 
-#sector thead th {
+#theme thead th {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -1177,130 +1105,46 @@ body {
   text-align: left;
 }
 
-#sector th.num,
-#sector td.num {
+#theme th.num,
+#theme td.num {
   text-align: right;
 }
 
-#sector .col-rank {
-  width: 34px;
-}
-
-#sector .col-name {
-  min-width: 120px;
-}
-
-#sector .col-strength {
-  width: 108px;
-}
-
-#sector tbody td {
+#theme tbody td {
   padding: 5px 8px;
   border-bottom: 1px solid var(--line-faint);
   white-space: nowrap;
 }
 
-#sector tbody tr:hover {
+#theme tbody tr:hover {
   background: var(--bg-raised);
 }
 
-#sector tbody tr.is-missing .num {
-  color: var(--text-dim);
-}
-
-.sector-name {
-  color: var(--text);
-}
-
-.sector-lead {
-  margin-left: 6px;
-  color: var(--muted);
-  font-size: 10px;
-}
-
-/* 缺失一律「—」：用 flat 色，不用涨/跌色暗示方向 */
-#sector td.flat {
-  color: var(--flat);
-}
-
-#sector td.up {
-  color: var(--up);
-}
-
-#sector td.down {
-  color: var(--down);
-}
-
-.strength-bar {
-  display: inline-block;
-  width: 56px;
-  height: 4px;
-  margin-right: 6px;
-  border-radius: 2px;
-  background: var(--track);
-  vertical-align: middle;
-  overflow: hidden;
-}
-
-.strength-fill {
-  height: 100%;
-  background: var(--accent);
-}
-
-.strength-text {
-  vertical-align: middle;
-  color: var(--text);
-  font-size: 11px;
-}
-
-/* ------------------------------------------------ 题材视图（并入板块窗口） */
-/* 表格通用样式沿用 #sector 那套，这里只补题材自己的列宽与标签。 */
-#themeView .theme-meta {
-  flex: none;
-  padding: 6px 12px;
-  border-bottom: 1px solid var(--line);
-  color: var(--muted);
-  font-size: 11px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-#themeView .theme-body {
-  flex: 1;
-  overflow: auto;
-  min-height: 0;
-}
-
-#themeView table {
-  table-layout: fixed;
-}
-
 /* 列宽按「股票是主角」分配：板块列压到 112px，剩下的全给领涨股列表。 */
-#themeView .col-rank {
+#theme .col-rank {
   width: 34px;
 }
 
-#themeView .col-name {
+#theme .col-name {
   width: 132px;
   min-width: 132px;
   font-weight: 600;
 }
 
-#themeView .col-board-pct {
+#theme .col-board-pct {
   width: 76px;
 }
 
-#themeView .col-board {
+#theme .col-board {
   width: 112px;
 }
 
-#themeView .col-top {
+#theme .col-top {
   width: auto;
   vertical-align: top;
 }
 
-#themeView .board-name {
+#theme .board-name {
   display: inline-block;
   max-width: 76px;
   overflow: hidden;
@@ -1309,7 +1153,7 @@ body {
   vertical-align: bottom;
 }
 
-#themeView .tag {
+#theme .tag {
   display: inline-block;
   margin-left: 4px;
   padding: 0 4px;
@@ -1321,23 +1165,23 @@ body {
   vertical-align: 1px;
 }
 
-#themeView .tag.coverage {
+#theme .tag.coverage {
   color: var(--accent);
   border-color: var(--accent-soft);
 }
 
-#themeView .tag.miss {
+#theme .tag.miss {
   color: var(--muted);
   border-style: dashed;
 }
 
-#themeView .chips {
+#theme .chips {
   display: flex;
   flex-wrap: wrap;
   gap: 4px 6px;
 }
 
-#themeView .chip {
+#theme .chip {
   display: inline-block;
   max-width: none;
   padding: 0 5px;
@@ -1349,169 +1193,27 @@ body {
   line-height: 18px;
 }
 
-#themeView .chip.more {
+#theme .chip.more {
   color: var(--muted);
   border-style: dashed;
   background: transparent;
 }
 
-/* 独立题材窗口里 .up/.down 是全局类；并窗后要补在 chip 上，否则领涨标签全变灰。 */
-#themeView .chip.up {
+#theme .chip.up {
   color: var(--up);
 }
 
-#themeView .chip.down {
+#theme .chip.down {
   color: var(--down);
 }
 
-#themeView .chip.flat {
+#theme .chip.flat {
   color: var(--flat);
 }
 
-#themeView .theme-empty {
+#theme .theme-empty {
   padding: 24px 14px;
   color: var(--muted);
-}
-
-/* ------------------------------------------------ 板块「全部」视图 */
-/* 工具栏只在全部 Tab 出现；原按 kind 分页的表格行为完全不变。 */
-.sector-tools {
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--line);
-  background: var(--bg-raised);
-}
-
-.sector-tools[hidden],
-#sectorTable[hidden],
-#sectorAllTable[hidden] {
-  display: none;
-}
-
-.sector-tools-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.sector-search {
-  flex: 1;
-  min-width: 160px;
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 12px;
-}
-
-.sector-search:focus {
-  outline: none;
-  border-color: var(--accent);
-}
-
-.sector-sort,
-.sector-dirbtn {
-  padding: 4px 8px;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  background: var(--bg);
-  color: var(--text);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.sector-sort:hover,
-.sector-dirbtn:hover {
-  border-color: var(--accent);
-}
-
-.sector-dirbtn {
-  min-width: 32px;
-}
-
-.seg {
-  display: inline-flex;
-  border: 1px solid var(--line);
-  border-radius: 6px;
-  overflow: hidden;
-}
-
-.seg button {
-  padding: 4px 12px;
-  border: none;
-  background: transparent;
-  color: var(--muted);
-  font-size: 12px;
-  cursor: pointer;
-}
-
-.seg button + button {
-  border-left: 1px solid var(--line);
-}
-
-.seg button:hover {
-  color: var(--text);
-}
-
-.seg button.active {
-  background: var(--accent);
-  color: var(--seg-active-text);
-}
-
-.sector-stats {
-  margin-top: 6px;
-  display: flex;
-  gap: 12px;
-  color: var(--muted);
-  font-size: 11px;
-}
-
-.sector-stats b {
-  color: var(--text);
-}
-
-.up-text {
-  color: var(--up);
-}
-
-.down-text {
-  color: var(--down);
-}
-
-.sector-badge {
-  flex: none;
-  padding: 2px 6px;
-  border: 1px solid var(--line-strong);
-  border-radius: 4px;
-  color: var(--muted);
-  font-size: 10px;
-}
-
-/* 虚拟滚动行高必须与 sector.js 的 ROW_H(24) 严格一致：内容 23px + 1px 下边框 */
-#sectorAllTable tbody td {
-  height: 23px;
-  padding: 0 8px;
-  line-height: 23px;
-}
-
-#sectorAllTable .vs-space td {
-  height: auto;
-  padding: 0;
-  border-bottom: none;
-  line-height: 0;
-}
-
-#sectorAllTable .empty-hint {
-  height: auto;
-  padding: 24px 0;
-  color: var(--muted);
-  text-align: center;
-  line-height: normal;
-}
-
-#sector .col-kind {
-  width: 56px;
 }
 
 /* ================================================================ 热点池窗口 */

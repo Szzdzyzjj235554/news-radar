@@ -46,26 +46,6 @@ const api = {
     ipcRenderer.on('feed', handler);
     return () => ipcRenderer.removeListener('feed', handler);
   },
-  /** 取一次板块快照：{ tabs, fund, members, status, at, tokenOk } */
-  sectorList: (opts) => ipcRenderer.invoke('sector:list', opts || {}),
-  /** 立刻再抓一轮，返回新快照 */
-  sectorRefresh: () => ipcRenderer.invoke('sector:refresh'),
-  /** 打开/聚焦板块窗口 */
-  sectorOpen: () => ipcRenderer.invoke('sector:open'),
-  /** 主进程每轮抓完主动推：{ tabs, fund, members, status, at } */
-  onSector: (callback) => {
-    const handler = (_event, payload) => callback(payload);
-    ipcRenderer.on('sector', handler);
-    return () => ipcRenderer.removeListener('sector', handler);
-  },
-  /** 主进程让板块窗口切到 sector / theme 视图（两个菜单入口共用同一窗口） */
-  onSectorSwitch: (callback) => {
-    const handler = (_event, payload) => callback(payload);
-    ipcRenderer.on('sector:switch', handler);
-    return () => ipcRenderer.removeListener('sector:switch', handler);
-  },
-  /** 渲染层上报当前视图；主进程只在题材视图可见时做低频补推 */
-  sectorTab: (view) => ipcRenderer.send('sector:tab', view),
   /** 取一次题材排行快照：{ ok, rows, stats, at, ... } */
   themeList: (opts) => ipcRenderer.invoke('theme:list', opts || {}),
   /** 立刻重算一轮题材排行（含行情），返回新快照 */

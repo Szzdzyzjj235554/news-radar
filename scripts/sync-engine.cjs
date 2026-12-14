@@ -64,7 +64,7 @@ const EXCLUDED = [
   'feed-window.js',
   'hotpool-shot.js',
   'hotpool-window.js',
-  'sector-window.js',
+  'theme-window.js',
   'taskbar.js',
 ];
 

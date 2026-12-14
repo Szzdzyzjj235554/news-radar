@@ -7,7 +7,7 @@
  *   · 静态题材表            src/main/theme-themes.js（38 个，逐字搬自 core/themes.js）
  *   · 板块共现扩池（纯函数） src/main/theme-expand.js
  *   · 池子落盘缓存          src/main/theme-cache.js（theme-pools.json，TTL 24h）
- *   · 板块成分股缓存        src/main/sector-cache.js（sector-members/boards.json，由 sector:refresh 维护）
+ *   · 板块成分股缓存        src/main/sector-cache.js（sector-members/boards.json，由主进程板块轮询维护）
  *   · 行情                  src/main/quotes.js（腾讯优先 + 新浪兜底）
  *   · 限速                  src/main/sector-net.js（qt.gtimg.cn ≤ 1 req/s）
  *
@@ -33,7 +33,7 @@
  * 三条硬规则：
  *   1) 缺失一律 null：没有行情就是 null，**绝不写 0**，渲染成「—」。
  *   2) 失败不假空：板块缓存缺失/过期时返回 ok:false + needBoardsRefresh，
- *      让上层去跑 sector:refresh，而不是返回一个空池子。
+ *      让上层去补跑板块轮询，而不是返回一个空池子。
  *   3) 行情拉不动不算假数据：所有代码都拿不到行情时 ok:false，
  *      rows 里 avgPct/top 全为 null/空，且 marketStale=true。
  */
@@ -283,7 +283,7 @@ function createThemeRanker(options = {}) {
   async function ensurePool({ force = false } = {}) {
     const inputs = readBoardInputs();
     if (!inputs.ok) {
-      logger('warn', `题材池拿不到板块数据：${inputs.code}（需要先跑 sector:refresh）`);
+      logger('warn', `题材池拿不到板块数据：${inputs.code}（需要先等板块轮询就绪）`);
       return inputs;
     }
 

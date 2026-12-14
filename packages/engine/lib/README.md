@@ -6,5 +6,5 @@
 例外（手写维护，同步脚本不会覆盖）：storage.js 平台适配层、factories.js 装配工厂。
 
 - 同步模块：32 个
-- 排除模块：ai-window.js, capture.js, config-store.js, feed-window.js, hotpool-shot.js, hotpool-window.js, sector-window.js, taskbar.js
+- 排除模块：ai-window.js, capture.js, config-store.js, feed-window.js, hotpool-shot.js, hotpool-window.js, theme-window.js, taskbar.js
 - 代码表：11 个 JSON

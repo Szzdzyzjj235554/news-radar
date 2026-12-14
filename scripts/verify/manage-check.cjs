@@ -199,6 +199,10 @@ function resultButton(key) {
     results.visibleAfterHide = await manage.evaluate(
       'window.nrDesktop.getConfig().then((c) => c.visibleCodes)',
     );
+    // 浮窗中显示的排前面：隐藏后 sh600000 应落到自选列表末尾。
+    results.watchOrderAfterHide = await manage.evaluate(
+      '[...document.querySelectorAll("#watchList .item")].map((el) => el.dataset.key)',
+    );
 
     await manage.evaluate(
       'document.querySelector(\'#resultList .item[data-key="sh600000"] button\').click()',
@@ -210,6 +214,12 @@ function resultButton(key) {
       '切换为显示',
     );
     results.afterShow = await manage.evaluate(resultButton('sh600000'));
+    results.watchOrderAfterShow = await manage.evaluate(
+      '[...document.querySelectorAll("#watchList .item")].map((el) => el.dataset.key)',
+    );
+    results.codesOrder = await manage.evaluate(
+      'window.nrDesktop.getConfig().then((c) => c.codes)',
+    );
 
     console.log(JSON.stringify(results, null, 2));
     fs.writeFileSync(path.join(outDir, 'result.json'), JSON.stringify(results, null, 2), 'utf8');
@@ -226,7 +236,14 @@ function resultButton(key) {
       Array.isArray(results.visibleAfterHide) &&
       !results.visibleAfterHide.includes('sh600000') &&
       results.afterShow &&
-      /浮窗/.test(results.afterShow.text);
+      /浮窗/.test(results.afterShow.text) &&
+      results.watchOrderAfterHide &&
+      results.watchOrderAfterHide[0] !== 'sh600000' &&
+      results.watchOrderAfterHide[results.watchOrderAfterHide.length - 1] === 'sh600000' &&
+      results.watchOrderAfterShow &&
+      results.watchOrderAfterShow[0] === 'sh600000' &&
+      Array.isArray(results.codesOrder) &&
+      results.codesOrder.join(',') === 'sh600000,sz000001,sz300750,sh601919,hk00700';
     if (!ok) {
       console.error('[manage-check] 断言失败');
       process.exitCode = 1;

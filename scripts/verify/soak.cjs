@@ -7,7 +7,7 @@
  * 用法：
  *   node scripts/verify/soak.cjs                       # 开发版，默认 30 分钟
  *   SOAK_MINUTES=60 node scripts/verify/soak.cjs
- *   NR_EXE="dist/选股王桌面版-1.3.7-portable.exe" node scripts/verify/soak.cjs
+ *   NR_EXE="dist/选股王桌面版-1.3.8-portable.exe" node scripts/verify/soak.cjs
  *
  * 断言：宽度漂移 ≤2px，x/y 漂移 ≤2px，高度漂移 ≤6px。
  * 内存只报告并给出警告，不参与失败判定（受 GC 时机影响）。

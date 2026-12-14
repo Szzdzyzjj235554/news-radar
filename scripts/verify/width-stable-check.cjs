@@ -68,7 +68,20 @@ function makeClient() {
   client.send = (method, params = {}) =>
     new Promise((resolve, reject) => {
       const msgId = ++client.id;
-      client.pending.set(msgId, { resolve, reject });
+      // 窗口被关掉时 ws 不再回消息；每条命令兜超时，避免整支脚本被拖到看门狗。
+      const timer = setTimeout(() => {
+        if (client.pending.delete(msgId)) reject(new Error(`CDP 超时：${method}`));
+      }, 30000);
+      client.pending.set(msgId, {
+        resolve: (v) => {
+          clearTimeout(timer);
+          resolve(v);
+        },
+        reject: (e) => {
+          clearTimeout(timer);
+          reject(e);
+        },
+      });
       client.ws.send(JSON.stringify({ id: msgId, method, params }));
     });
   client.evaluate = async (expression) => {
@@ -148,8 +161,8 @@ function kill() {
   }
 }
 
-async function mainState(manage) {
-  const s = await manage.evaluate('window.nrDesktop.debugState()');
+async function mainState(client) {
+  const s = await client.evaluate('window.nrDesktop.debugState()');
   return { bounds: s.widgetBounds, columns: s.config.columns };
 }
 
@@ -163,15 +176,11 @@ async function mainState(manage) {
 
   const results = {};
   let widget = null;
-  let manage = null;
   try {
     widget = await connectPage(/\/index\.html/i, 'index.html');
     await waitFor(widget, 'window.__nrFloatSnapshot && window.__nrFloatSnapshot().rows.length >= 1', 30000, '首屏');
-    await widget.evaluate('window.nrDesktop.openManage()');
-    manage = await connectPage(/\/manage\.html/i, 'manage.html');
-    await waitFor(manage, 'document.getElementById("watchList").children.length > 0', 25000, '自选列表');
 
-    const before = await mainState(manage);
+    const before = await mainState(widget);
     const innerBefore = await widget.evaluate('window.innerWidth');
 
     // 交替上报两种高度：每次都触发主进程 setBounds（旧版会 +1px/次）
@@ -180,18 +189,18 @@ async function mainState(manage) {
       await sleep(120);
     }
     await sleep(800);
-    const afterStress = await mainState(manage);
+    const afterStress = await mainState(widget);
     const innerAfterStress = await widget.evaluate('window.innerWidth');
 
     // 再自然刷新 20s，确认不是只有压力测试才稳定
     const widths = [];
     const deadline = Date.now() + 20000;
     while (Date.now() < deadline) {
-      const s = await mainState(manage);
+      const s = await mainState(widget);
       widths.push(s.bounds.width);
       await sleep(2000);
     }
-    const afterIdle = await mainState(manage);
+    const afterIdle = await mainState(widget);
     const innerAfterIdle = await widget.evaluate('window.innerWidth');
 
     results.before = before;
@@ -223,7 +232,6 @@ async function mainState(manage) {
     process.exitCode = 1;
   } finally {
     clearTimeout(watchdog);
-    manage && manage.close();
     widget && widget.close();
     kill();
   }

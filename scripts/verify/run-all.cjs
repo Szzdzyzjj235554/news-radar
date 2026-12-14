@@ -61,7 +61,7 @@ const CHECKS = [
     name: 'app-smoke',
     script: 'app-smoke.cjs',
     group: 'full',
-    desc: '行情刷新 / 面板数据 / 任务栏四边',
+    desc: '行情刷新 / 面板数据 / 题材窗口 / 任务栏四边',
   },
 ];
 
