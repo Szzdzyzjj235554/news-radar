@@ -8,7 +8,7 @@
 - ✅ 引擎接线：`src/storage.js` 把 AsyncStorage 适配成引擎需要的同步 fs 后端，代码表随包预加载
 - ✅ 五个 tab：快讯 / 板块 / 热点池 / 行情自选 / 设置
 - ✅ 浅色主题 + 蓝/绿/橙/紫四套强调色（与桌面版一致）
-- ⏳ APK 未构建：本机无 Android SDK、Java 仅 11；RN 0.88 需 JDK 17 + Android SDK 35
+- ⏳ APK 构建前置：JDK 17 + Android SDK（Platform/Build-Tools 35）+ `ANDROID_HOME`；RN 0.88 构建环境需满足上述版本要求
 
 ## 构建 APK（在有 SDK 的机器上）
 
