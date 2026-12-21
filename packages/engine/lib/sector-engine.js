@@ -21,10 +21,14 @@
 const { marketPhase, marketStale } = require('./sector-clock');
 const { mapTencentSectorRow, fetchTencentRank, fetchTencentBoardIndex } = require('./sector-sources');
 const { sectorStrength, sectorHeat } = require('./sector-rank');
-const { fetchThsSectorMembers } = require('./sector-ths');
+const { fetchThsSectorMembers, normStockCode } = require('./sector-ths');
+const { MEMBERS_TTL_MS } = require('./sector-cache');
+const { stockKey } = require('./codetable');
 
 const DEFAULT_REFRESH_MS = 5 * 60_000;
 const DEFAULT_FUNDFLOW_MS = 60 * 60_000;
+const MAX_CACHE_AGE_MS = 7 * 24 * 60 * 60_000;
+const THS_RETRY_MS = 60 * 60_000;
 const FALLBACK_SECTOR_LIMIT = 20;
 // 同花顺对本机 IP 的容忍度很低（实测约 40 次请求即 401），兜底必须自带总预算。
 const FALLBACK_MAX_REQUESTS = 120;
@@ -37,11 +41,12 @@ const RANK_KINDS = [
   { kind: 'area', t: '03' },
 ];
 
-function toMap(bySector, normCode) {
+function toMap(bySector, normCode = normStockCode) {
   const m = new Map();
   for (const s of bySector || []) {
     const codes = (s.codes || []).map((c) => ({
-      code: normCode ? normCode(c.code) : c.code,
+      code: normCode(c.code),
+      key: stockKey(c.code),
       name: c.name || '',
     }));
     m.set(s.sectorId, codes);
@@ -70,6 +75,7 @@ function createSectorEngine(options = {}) {
     fallbackSectorLimit = FALLBACK_SECTOR_LIMIT,
     clock = marketStale,
   } = options;
+  const membersTtl = cache?.MEMBERS_TTL_MS || MEMBERS_TTL_MS;
 
   const state = {
     started: false,
@@ -77,8 +83,10 @@ function createSectorEngine(options = {}) {
     membersRefreshing: false,
     fundRefreshing: false,
     boards: [],
+    boardsAt: 0,
     members: new Map(),
     membersAt: 0,
+    get membersStale() { return this.membersAt > 0 && now() - this.membersAt >= membersTtl; },
     membersSource: 'none', // 'a4' | 'ths-fallback' | 'none'
     ranks: new Map(), // kind -> {rows, at, error}
     a2: null,
@@ -91,63 +99,101 @@ function createSectorEngine(options = {}) {
   };
 
   let timer = null;
+  let nextThsAttempt = 0;
 
   // ---------------------------------------------------------------------
   // 字典 + 成分股
   // ---------------------------------------------------------------------
 
   async function ensureDirectory({ force = false } = {}) {
-    const r = await directory.ensureBoards({ force });
-    if (r.ok) {
+    let r;
+    try { r = await directory.ensureBoards({ force }); }
+    catch (error) { r = { ok: false, error }; }
+    if (r.ok && r.rows?.length) {
       state.boards = r.rows;
-      return { ok: true, rows: r.rows, from: r.from };
+      state.boardsAt = r.at;
+      delete state.errors.directory;
+      return { ok: true, rows: r.rows, at: r.at, from: r.from };
     }
     state.errors.directory = r.code || 'A5_FAILED';
-    state.lastError = r.error?.message || String(r.error);
-    logger('warn', `板块字典不可用（${r.code}）：${r.error?.message || r.error}`);
-    return r;
+    state.lastError = r.error?.message || '板块字典不可用';
+    logger('warn', `板块字典刷新失败（${state.errors.directory}）：${state.lastError}`);
+    const disk = cache.readBoards({ ttlMs: MAX_CACHE_AGE_MS });
+    if (disk.ok && disk.rows.length && disk.at > state.boardsAt) {
+      state.boards = disk.rows;
+      state.boardsAt = disk.at;
+    }
+    if (state.boards.length && now() - state.boardsAt < MAX_CACHE_AGE_MS) {
+      return { ok: true, rows: state.boards, at: state.boardsAt, from: 'cache-fallback' };
+    }
+    state.boards = [];
+    state.boardsAt = 0;
+    return { ok: false, code: state.errors.directory, error: r.error };
   }
 
-  /**
-   * 成分股：落盘 → A4（需 token）→ 同花顺 B1/B2 兜底。
-   * 兜底只覆盖部分板块，且**不落盘**（避免把残缺数据写成「完整缓存」）。
-   */
+  function restoreMembers(disk) {
+    if (!disk?.ok || !disk.at || now() - disk.at >= MAX_CACHE_AGE_MS) return false;
+    if (state.membersSource === 'a4' && state.membersAt >= disk.at && state.members.size) return true;
+    const bySector = Object.entries(disk.rows).map(([sectorId, obj]) => ({
+      sectorId,
+      codes: Object.entries(obj || {}).map(([code, name]) => ({ code, name })),
+    }));
+    if (!bySector.some(s => s.codes.length)) return false;
+    state.members = toMap(bySector, client?.normStockCode);
+    state.membersAt = disk.at;
+    state.membersSource = 'a4';
+    logger('debug', `成分股从缓存恢复：${state.members.size} 个板块`);
+    return true;
+  }
+
+  // A4 失败时先沿用 7 天内的完整名单，原始时间不变，下一轮仍按 24 小时 TTL 重试。
+  // 同花顺兜底只覆盖部分板块，不写入 A4 缓存。
   async function ensureMembers({ force = false } = {}) {
     if (state.membersRefreshing) return { ok: false, code: 'BUSY' };
     state.membersRefreshing = true;
     try {
-      const disk = force ? null : cache.readMembers();
-      if (disk?.ok) {
-        state.members = toMap(
-          Object.entries(disk.rows).map(([sectorId, obj]) => ({
-            sectorId,
-            codes: Object.entries(obj || {}).map(([code, name]) => ({ code, name })),
-          })),
-          client?.normStockCode,
-        );
-        state.membersAt = disk.at;
-        state.membersSource = 'a4';
-        logger('debug', `成分股从缓存恢复：${state.members.size} 个板块（${(disk.bytes / 1024).toFixed(0)}KB）`);
+      // 一轮只解析一次全市场名单，过期部分暂存待主源失败后再恢复。
+      const disk = cache.readMembers({ ttlMs: MAX_CACHE_AGE_MS });
+      if (!force && disk.ok && now() - disk.at < membersTtl && restoreMembers(disk)) {
+        delete state.errors.members;
+        delete state.errors.membersFallback;
         return { ok: true, from: 'disk', sectors: state.members.size };
       }
-      const viaA4 = await directory.ensureMembers({ force, boardsRows: state.boards });
-      if (viaA4.ok) {
+      let viaA4;
+      try { viaA4 = await directory.ensureMembers({ force: true, boardsRows: state.boards }); }
+      catch (error) { viaA4 = { ok: false, error }; }
+      if (viaA4.ok && viaA4.bySector?.some(s => s.codes?.length)) {
         state.members = toMap(viaA4.bySector, client?.normStockCode);
         state.membersAt = viaA4.at;
         state.membersSource = 'a4';
+        delete state.errors.members;
+        delete state.errors.membersFallback;
         logger('info', `成分股已就绪（A4）：${viaA4.sectors} 个板块 / ${viaA4.rows} 行`);
         return { ok: true, from: 'a4', sectors: viaA4.sectors, rows: viaA4.rows };
       }
-      const fb = await thsFallbackMembers();
-      if (fb.ok && fb.sectors) {
-        state.membersAt = now();
-        state.membersSource = 'ths-fallback';
-        logger('warn', `成分股走同花顺兜底：仅 ${fb.sectors} 个板块（token 不可用或 A4 失败）`);
-        return { ok: true, from: 'ths-fallback', sectors: fb.sectors, partial: true };
-      }
       state.errors.members = viaA4.code || 'MEMBERS_FAILED';
-      logger('warn', `成分股 A4 不可用（${viaA4.code}）：${viaA4.error?.message || ''}`);
-      return { ok: false, code: viaA4.code || 'MEMBERS_FAILED', error: viaA4.error };
+      const recent = state.members.size && now() - state.membersAt < MAX_CACHE_AGE_MS;
+      if (restoreMembers(disk) || (recent && state.membersSource === 'a4')) {
+        logger('warn', `A4 刷新失败（${state.errors.members}），沿用原成分股名单`);
+        return { ok: true, from: 'cache-fallback', sectors: state.members.size, at: state.membersAt };
+      }
+      // 没有字典就无法按名称匹配，不发无效请求。节流仅针对同花顺兜底。
+      if (state.boards.length && now() >= nextThsAttempt && (!recent || state.membersStale)) {
+        nextThsAttempt = now() + THS_RETRY_MS;
+        const fb = await thsFallbackMembers();
+        if (fb.ok && fb.sectors) {
+          state.membersAt = now();
+          state.membersSource = 'ths-fallback';
+          delete state.errors.membersFallback;
+          logger('warn', `成分股走同花顺兜底：仅 ${fb.sectors} 个板块`);
+          return { ok: true, from: 'ths-fallback', sectors: fb.sectors, partial: true };
+        }
+      }
+      if (recent) return { ok: true, from: state.membersSource, sectors: state.members.size, partial: true };
+      state.members = new Map();
+      state.membersAt = 0;
+      state.membersSource = 'none';
+      return { ok: false, code: state.errors.members, error: viaA4.error };
     } finally {
       state.membersRefreshing = false;
     }
@@ -214,6 +260,7 @@ function createSectorEngine(options = {}) {
     for (const k of RANK_KINDS) {
       try {
         fetched.set(k.kind, await fetchTencentRank({ kind: k.kind, limiter, logger, fetchImpl }));
+        delete state.errors[`rank-${k.kind}`];
       } catch (e) {
         a1errors.push(`${k.kind}: ${e?.message || e}`);
         state.errors[`rank-${k.kind}`] = e?.message || String(e);
@@ -222,6 +269,7 @@ function createSectorEngine(options = {}) {
     let a2 = null;
     try {
       a2 = await fetchTencentBoardIndex({ limiter, logger, fetchImpl });
+      delete state.errors.a2;
     } catch (e) {
       state.errors.a2 = e?.message || String(e);
       logger('warn', `A2 资金流失败（其它源照常）：${e?.message || e}`);
@@ -245,7 +293,8 @@ function createSectorEngine(options = {}) {
     }
     if (a1errors.length) logger('warn', `A1 部分源失败：${a1errors.join('；')}`);
 
-    state.a2 = a2 ? { byCode: a2.byCode, lists: a2.lists, at: a2.at } : state.a2;
+    // 只给同一轮拉取成功的 A1 榜补 A2。任一端失败都不能混用上一轮数据。
+    state.a2 = a2 ? { ...a2, kinds: new Set(groups.keys()) } : null;
     if (!groups.size && a1errors.length) state.lastError = a1errors.join('；');
     return { groups: groups.size, a2: Boolean(a2) };
   }
@@ -273,7 +322,7 @@ function createSectorEngine(options = {}) {
       const entry = state.ranks.get(kind);
       if (!entry || !entry.rows.length) continue;
       const updatedAt = entry.at || now();
-      const a2 = state.a2;
+      const a2 = state.a2?.kinds.has(kind) ? state.a2 : null;
 
       const rows = entry.rows.map(({ row, level }) => {
         const fundPatch = a2?.byCode?.get(String(row.bd_code || '')) || null;
@@ -395,7 +444,7 @@ function createSectorEngine(options = {}) {
 
   function maybeRefreshMembers({ force = false } = {}) {
     if (state.membersRefreshing) return;
-    const stale = force || !state.members.size || !state.membersAt || now() - state.membersAt > cache.MEMBERS_TTL_MS;
+    const stale = force || !state.members.size || !state.membersAt || state.membersStale;
     if (!stale) return;
     Promise.resolve()
       .then(() => ensureMembers({ force }))
@@ -422,6 +471,7 @@ function createSectorEngine(options = {}) {
       },
       members: {
         at: state.membersAt,
+        stale: state.membersStale,
         sectors: state.members.size,
         source: state.membersSource,
       },
@@ -449,8 +499,8 @@ function createSectorEngine(options = {}) {
       lastPollAt: state.lastPollAt,
       lastError: state.lastError,
       errors: state.errors,
-      boards: { count: state.boards.length, path: cache.boardsPath },
-      members: { sectors: state.members.size, at: state.membersAt, source: state.membersSource, path: cache.membersPath },
+      boards: { count: state.boards.length, at: state.boardsAt, path: cache.boardsPath },
+      members: { sectors: state.members.size, at: state.membersAt, stale: state.membersStale, source: state.membersSource, path: cache.membersPath },
       ranks: Object.fromEntries([...state.ranks.entries()].map(([k, v]) => [k, { count: v.rows.length, at: v.at, error: v.error }])),
       fund: state.fund,
       directory: directory.status(),

@@ -26,6 +26,7 @@
  */
 
 const { hostOf } = require('./sector-net');
+const { normalizeTime, num } = require('./quotes-tencent');
 
 const UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
@@ -48,12 +49,6 @@ const DICT_SPEC = [
   { listCode: 'concept_list_style', kind: 'style', level: 0, prefix: 'comp_style_' },
 ];
 const DICT_LIST_CODES = DICT_SPEC.map((d) => d.listCode);
-
-function num(v) {
-  if (v === null || v === undefined || v === '') return null;
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-}
 
 function bareCode(v) {
   const m = String(v || '').match(/(\d{6})$/);
@@ -125,6 +120,13 @@ function mapTencentSectorRow(r = {}, opts = {}) {
   const f = fund || {};
   const mainNetInflow = num(f.mainNetInflow) ?? num(r.mainNetInflow);
   const amount = num(f.amount) ?? num(r.amount);
+  // A1 与 A2 的领涨股可能不同。按整条记录选取，缺少的指标保持为空。
+  const rankCode = bareCode(r.nzg_code);
+  const rankName = String(r.nzg_name || '').trim();
+  const useRank = Boolean(rankCode || rankName);
+  const leadingCode = useRank ? rankCode : bareCode(f.leadingCode);
+  const leadingName = useRank ? rankName : String(f.leadingName || '').trim();
+  const leaderPct = useRank ? r.nzg_zdf : f.leadingChangePct;
   return {
     sectorId: String(r.bd_code || ''),
     name: String(r.bd_name || ''),
@@ -147,10 +149,10 @@ function mapTencentSectorRow(r = {}, opts = {}) {
     mainNetInflowRatio: amount != null && amount > 0 && mainNetInflow != null ? (mainNetInflow / amount) * 100 : null,
     totalCap: null,
     floatCap: null,
-    leadingCode: bareCode(f.leadingCode || r.nzg_code),
-    leadingName: String(f.leadingName || r.nzg_name || ''),
-    leadingChangePct: num(f.leadingChangePct) ?? num(r.nzg_zdf),
-    leadingPrice: num(r.nzg_zxj),
+    leadingCode,
+    leadingName,
+    leadingChangePct: leadingCode || leadingName ? num(leaderPct) : null,
+    leadingPrice: useRank ? num(r.nzg_zxj) : null,
     upCount: num(f.upCount) ?? num(r.upCount),
     downCount: num(f.downCount) ?? num(r.downCount),
     changePct5d: num(r.bd_zdf5),
@@ -188,9 +190,10 @@ function boardFundPatch(row = {}, label = '') {
     downCount: upDown ? Number(upDown[2]) : null,
     label,
   };
-  if (row.lzg?.code) {
-    patch.leadingCode = bareCode(row.lzg.code);
-    patch.leadingName = String(row.lzg.name || '');
+  const leader = bareCode(row.lzg?.code);
+  if (leader) {
+    patch.leadingCode = leader;
+    patch.leadingName = String(row.lzg.name || '').trim();
     patch.leadingChangePct = num(row.lzg.zdf);
   }
   return patch;
@@ -209,8 +212,11 @@ function parseBoardIndex(data = {}) {
       byCode.set(code, { code, name: String(row.name || ''), ...patch });
       return;
     }
+    // 同一板块可见于多份 A2 榜单，禁止给第一只领涨股套用另一只的涨幅。
+    const hasLeader = Boolean(prev.leadingCode);
     for (const [k, v] of Object.entries(patch)) {
       if (k === 'label') continue;
+      if (hasLeader && k.startsWith('leading')) continue;
       if (prev[k] === null || prev[k] === undefined) prev[k] = v;
     }
     if (!prev.name && row.name) prev.name = String(row.name);
@@ -266,6 +272,10 @@ async function fetchTencentBoardQuotes(codes = [], opts = {}) {
       if (!m) continue;
       const f = m[2].split('~');
       if (f.length < 35) continue;
+      // 部分三级行业只有昨收占位，时间戳仍然跳动。没有当日点位区间
+      // 时不能把返回的 0.00% 当成平盘，更不能用它筛选跑赢板块的股票。
+      const high = num(f[33]), low = num(f[34]);
+      const hasSession = high > 0 && low > 0 && high >= low && num(f[3]) > 0 && num(f[4]) > 0;
       out[m[1]] = {
         sectorId: m[1],
         name: f[1] || '',
@@ -273,9 +283,10 @@ async function fetchTencentBoardQuotes(codes = [], opts = {}) {
         prevClose: num(f[4]),
         open: num(f[5]),
         change: num(f[31]),
-        changePct: num(f[32]),
-        high: num(f[33]),
-        low: num(f[34]),
+        changePct: hasSession ? num(f[32]) : null,
+        high,
+        low,
+        time: normalizeTime(f[30]),
         at: Date.now(),
       };
     }

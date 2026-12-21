@@ -61,8 +61,8 @@ const sectorNet = require('./main/sector-net');
 const sectorThs = require('./main/sector-ths');
 const sectorSources = require('./main/sector-sources');
 const sectorEngine = require('./main/sector-engine');
+const { createWidgetRadar } = require('./main/widget-radar');
 const themeWindow = require('./main/theme-window');
-const themeRank = require('./main/theme-rank');
 const hotpoolEngine = require('./main/hotpool-engine');
 const hotpoolWindow = require('./main/hotpool-window');
 const ai = require('./main/ai');
@@ -122,13 +122,11 @@ let boundsClampTimer = null;
 let clampingBounds = false;
 let feedEngine = null;
 let sector = null;
+let radar = null;
 let hotpool = null;
-let themeRanker = null;
+let fundflow = null;
 let aiService = null;
-let lastThemePayload = null;
-let lastThemeAutoPushAt = 0;
-// 每次计算一个代号：渲染层据此丢弃迟到的 progress，避免它盖掉更新的结果。
-let themeGen = 0;
+
 
 // ---------------------------------------------------------------- 单实例锁
 if (!app.requestSingleInstanceLock()) {
@@ -145,7 +143,7 @@ if (!app.requestSingleInstanceLock()) {
     }
     win.show();
     win.focus();
-    if (alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver');
+    if (alwaysOnTop) applyWidgetPin();
     config = configStore.patch(config, { hidden: false });
     pushConfig();
   });
@@ -178,15 +176,11 @@ function whenReady() {
 
     // 端侧板块引擎：A5/A4 落盘字典与成分股，A1/A2 出排行，B3 聚合成分股资金流。
     sector = createSectorEngine();
-    sector.start();
-
-    // 端侧题材排行数据层：自身不抓数据，boardPct 从板块引擎的 ranks/tabs 注入。
-    themeRanker = themeRank.createThemeRanker({
-      cacheDir: app.getPath('userData'),
-      logger: themeLogger,
-      boardPctOf: (boardId) => boardPctFromSector(boardId),
-      findBoardByName: (name) => findBoardFromSector(name),
+    radar = createWidgetRadar({
+      sector, codetable, quotes, fetchBoards: sectorSources.fetchTencentBoardQuotes,
+      readPriority: () => fundflow.snapshot().rows,
     });
+    sector.start();
 
     // 端侧热点池引擎：龙虎榜 → 热点池 → 情绪温度计（单飞 / 时段门控 / 数据层落盘）。
     hotpool = createHotpoolEngine();
@@ -423,9 +417,7 @@ function applyWidgetBoundsClamp() {
     win.setBounds(next);
     clampingBounds = false;
   }
-  if (alwaysOnTop && !win.isDestroyed()) {
-    win.setAlwaysOnTop(true, 'screen-saver');
-  }
+  if (alwaysOnTop) applyWidgetPin();
 }
 
 function scheduleBoundsClamp() {
@@ -461,7 +453,7 @@ function showWidget() {
   }
   win.show();
   win.focus();
-  if (alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver');
+  if (alwaysOnTop) applyWidgetPin();
   applyWidgetBoundsClamp();
   config = configStore.patch(config, { hidden: false });
   pushConfig();
@@ -476,11 +468,24 @@ function hideWidget() {
   pushConfig();
 }
 
-function setAlwaysOnTop(value) {
-  alwaysOnTop = Boolean(value);
+// Keep the ticker pinned over other apps without covering the stock table
+// when the picker has focus on a small display.
+function applyWidgetPin() {
   const win = getWidget();
   if (!win) return;
-  win.setAlwaysOnTop(alwaysOnTop, alwaysOnTop ? 'screen-saver' : 'normal');
+  const picker = themeWindow.getWindow();
+  let pinned = alwaysOnTop;
+  if (pinned && picker?.isFocused()) {
+    const a = win.getBounds(), b = picker.getBounds();
+    pinned = a.x >= b.x + b.width || b.x >= a.x + a.width ||
+      a.y >= b.y + b.height || b.y >= a.y + a.height;
+  }
+  win.setAlwaysOnTop(pinned, pinned ? 'screen-saver' : 'normal');
+}
+
+function setAlwaysOnTop(value) {
+  alwaysOnTop = Boolean(value);
+  applyWidgetPin();
   rebuildTrayMenu();
 }
 
@@ -531,19 +536,12 @@ function rebuildTrayMenu() {
   const opacity = Number(config && config.opacity);
   const menu = Menu.buildFromTemplate([
     { label: `显示 / 隐藏（${HOTKEY_TOGGLE}）`, click: () => showWidget() },
+    { label: '选股台…', click: () => openTheme() },
+    { label: '管理自选…', click: () => openManage() },
+    { type: 'separator' },
+    { label: '热点池…', click: () => openHotpool('pool') },
     { label: '快讯…', click: () => openFeed() },
     { label: 'AI 汇总…', click: () => openAi() },
-    { label: '题材排行…', click: () => openTheme() },
-    {
-      label: '热点池',
-      submenu: [
-        { label: '热点池…', click: () => openHotpool('pool') },
-        { label: '连板梯队…', click: () => openHotpool('ladder') },
-        { label: '龙虎榜…', click: () => openHotpool('billboard') },
-        { label: '情绪…', click: () => openHotpool('sentiment') },
-      ],
-    },
-    { label: '管理自选…', click: () => openManage() },
     { type: 'separator' },
     {
       label: '置顶显示',
@@ -569,54 +567,59 @@ function rebuildTrayMenu() {
     { type: 'separator' },
     {
       label: '任务栏行情条',
-      type: 'checkbox',
-      checked: Boolean(tb.enabled),
-      click: (item) => updateConfig({ taskbar: Object.assign({}, tb, { enabled: item.checked }) }),
-    },
-    {
-      label: '贴哪条边',
-      submenu: ['auto', 'top', 'bottom', 'left', 'right'].map((edge) => ({
-        label: TASKBAR_EDGE_LABELS[edge],
-        type: 'radio',
-        checked: tb.edge === edge,
-        click: () => updateConfig({ taskbar: Object.assign({}, tb, { edge }) }),
-      })),
-    },
-    {
-      label: '行情条内容',
       submenu: [
         {
-          label: '主要指数',
-          type: 'radio',
-          checked: tb.source !== 'watch',
-          click: () => updateConfig({ taskbar: Object.assign({}, tb, { source: 'index' }) }),
+          label: '显示行情条',
+          type: 'checkbox',
+          checked: Boolean(tb.enabled),
+          click: (item) => updateConfig({ taskbar: Object.assign({}, tb, { enabled: item.checked }) }),
         },
         {
-          label: '我的自选',
-          type: 'radio',
-          checked: tb.source === 'watch',
-          click: () => updateConfig({ taskbar: Object.assign({}, tb, { source: 'watch' }) }),
+          label: '贴哪条边',
+          submenu: ['auto', 'top', 'bottom', 'left', 'right'].map((edge) => ({
+            label: TASKBAR_EDGE_LABELS[edge],
+            type: 'radio',
+            checked: tb.edge === edge,
+            click: () => updateConfig({ taskbar: Object.assign({}, tb, { edge }) }),
+          })),
+        },
+        {
+          label: '行情条内容',
+          submenu: [
+            {
+              label: '主要指数',
+              type: 'radio',
+              checked: tb.source !== 'watch',
+              click: () => updateConfig({ taskbar: Object.assign({}, tb, { source: 'index' }) }),
+            },
+            {
+              label: '我的自选',
+              type: 'radio',
+              checked: tb.source === 'watch',
+              click: () => updateConfig({ taskbar: Object.assign({}, tb, { source: 'watch' }) }),
+            },
+          ],
+        },
+        {
+          label: '行情条条目数',
+          submenu: [3, 5, 8, 12].map((n) => ({
+            label: `${n} 条`,
+            type: 'radio',
+            checked: tb.count === n,
+            click: () => updateConfig({ taskbar: Object.assign({}, tb, { count: n }) }),
+          })),
+        },
+        {
+          label: '行情条横向滚动',
+          type: 'checkbox',
+          checked: tb.scroll !== false,
+          click: (item) => updateConfig({ taskbar: Object.assign({}, tb, { scroll: item.checked }) }),
         },
       ],
     },
-    {
-      label: '行情条条目数',
-      submenu: [3, 5, 8, 12].map((n) => ({
-        label: `${n} 条`,
-        type: 'radio',
-        checked: tb.count === n,
-        click: () => updateConfig({ taskbar: Object.assign({}, tb, { count: n }) }),
-      })),
-    },
-    {
-      label: '行情条横向滚动',
-      type: 'checkbox',
-      checked: tb.scroll !== false,
-      click: (item) => updateConfig({ taskbar: Object.assign({}, tb, { scroll: item.checked }) }),
-    },
     { type: 'separator' },
     {
-      label: '刷新间隔',
+      label: '自选刷新间隔',
       submenu: [1000, 2000, 3000, 5000].map((ms) => ({
         label: `${ms / 1000} 秒`,
         type: 'radio',
@@ -773,7 +776,7 @@ function applyContentHeight(height) {
   clampingBounds = true;
   win.setBounds(target);
   clampingBounds = false;
-  if (alwaysOnTop) win.setAlwaysOnTop(true, 'screen-saver');
+  if (alwaysOnTop) applyWidgetPin();
 }
 
 // ---------------------------------------------------------------- 行情刷新
@@ -835,22 +838,14 @@ async function refreshNow() {
     } else {
       const result = await quotes.fetchQuotes(merged, { timeoutMs: 5000 });
       const byKey = new Map((result.quotes || []).map((q) => [q.key, q]));
-      const pick = (entries) => entries.map((e) => byKey.get(e.key)).filter(Boolean);
-      const dataAt = latestQuoteTime(result.quotes);
-      lastPayload = {
-        quotes: pick(watchEntries),
-        error: result.error,
-        at,
-        dataAt,
-        missing: result.missing,
+      const pick = entries => {
+        const rows = entries.map(e => byKey.get(e.key)).filter(Boolean);
+        const missing = entries.map(e => e.key).filter(key => !byKey.has(key));
+        return { quotes: rows, error: entries.length ? result.error : null,
+          at, dataAt: latestQuoteTime(rows), missing };
       };
-      lastTaskbarPayload = {
-        quotes: pick(taskbarEntries),
-        error: result.error,
-        at,
-        dataAt,
-        missing: result.missing,
-      };
+      lastPayload = pick(watchEntries);
+      lastTaskbarPayload = pick(taskbarEntries);
     }
   } catch (err) {
     console.warn('[quotes] 刷新异常：', err);
@@ -956,11 +951,6 @@ function sectorLogger(level, message) {
   else console.log(`[sector] ${message}`);
 }
 
-function themeLogger(level, message) {
-  if (level === 'warn') console.warn(`[theme] ${message}`);
-  else console.log(`[theme] ${message}`);
-}
-
 function hotpoolLogger(level, message) {
   // 数据层（hotpool-pool / hotpool-ths / sentiment）用 logger(message) 单参；
   // 引擎自身用 logger(level, message)。两种调用都要能打出正文。
@@ -981,7 +971,7 @@ function createSectorEngine() {
   const limiter = sectorNet.createRateLimiter({ maxPerSec: 4, burst: 8 });
   const cache = sectorCache.createSectorCache({ dir: cacheDir, logger: sectorLogger });
   const client = sectorThs.createThsClient({ logger: sectorLogger });
-  const fundflow = sectorThs.createThsFundFlow({
+  fundflow = sectorThs.createThsFundFlow({
     cacheDir,
     logger: sectorLogger,
     limiter,
@@ -1002,9 +992,10 @@ function createSectorEngine() {
     client,
     fundflow,
     directory,
-    onPoll: () => {
-      autoPushTheme();
-    },
+    onPoll: () => radar.list().then(snapshot => {
+      getWidget()?.webContents.send('radar', snapshot);
+      themeWindow.getWindow()?.webContents.send('radar', snapshot);
+    }).catch(e => sectorLogger('warn', '板块推送失败 ' + e.message)),
   });
 }
 
@@ -1020,180 +1011,14 @@ function createHotpoolEngine() {
   });
 }
 
-// ---------------------------------------------------------------- 端侧题材排行
-/*
- * 题材排行数据层（theme-rank）自己不抓数据：池子来自静态清单 + 板块成分股缓存，
- * 行情走 quotes，**锚定板块的涨幅**由这里从板块引擎注入。
- *
- * boardPctOf / findBoardByName 的取数口径：
- *   · 只用 state.tabs（mapTencentSectorRow 的产物，含 sectorId/name/kind/changePct）；
- *   · tabs 没有的板块再退回 state.ranks 的原始行（bd_code/bd_name/bd_zdf）；
- *   · 排除 kind === 'style' | 'area'（风格 / 地区不是题材），两边都排除；
- *   · 拿不到就是 null —— 绝不拿池均涨幅 avgPct 冒充。
- */
-const THEME_BOARD_EXCLUDED_KINDS = new Set(['style', 'area']);
-const THEME_AUTO_PUSH_MS = 300000; // 窗口开着时，跟随板块轮询补推一次的下限间隔
-
-let boardIndexCache = null;
-let boardIndexCacheKey = '';
-
-function sectorHasBoardRanks() {
-  if (!sector || !sector.state) return false;
-  const tabs = Array.isArray(sector.state.tabs) ? sector.state.tabs : [];
-  return tabs.some((t) => t && Array.isArray(t.rows) && t.rows.length);
-}
-
-/** sectorId → { sectorId, name, kind, changePct }，按 lastPollAt/tabs 长度做进程内缓存。 */
-function sectorBoardIndex() {
-  const st = sector && sector.state ? sector.state : null;
-  const key = st ? `${st.lastPollAt || 0}:${Array.isArray(st.tabs) ? st.tabs.length : 0}` : 'none';
-  if (boardIndexCache && boardIndexCacheKey === key) return boardIndexCache;
-  const index = new Map();
-  const tabs = st && Array.isArray(st.tabs) ? st.tabs : [];
-  for (const tab of tabs) {
-    if (!tab || !Array.isArray(tab.rows)) continue;
-    if (THEME_BOARD_EXCLUDED_KINDS.has(tab.key)) continue;
-    for (const r of tab.rows) {
-      if (!r || r.sectorId == null) continue;
-      const id = String(r.sectorId);
-      if (index.has(id)) continue;
-      const pct = Number(r.changePct);
-      index.set(id, {
-        sectorId: id,
-        name: String(r.name || ''),
-        kind: String(r.kind || tab.key || ''),
-        changePct: Number.isFinite(pct) ? pct : null,
-      });
+// ---------------------------------------------------------------- 题材选股台
+function openTheme(id) {
+  const existing = themeWindow.getWindow();
+  const picker = themeWindow.open({ preloadPath: PRELOAD, rendererDir: RENDERER_DIR, sectorId: id });
+  if (!existing) {
+    for (const event of ['focus', 'blur', 'closed', 'moved', 'resized']) {
+      picker.on(event, applyWidgetPin);
     }
-  }
-  // 兜底：ranks 里的原始腾讯行（bd_* 字段）。
-  const ranks = st && st.ranks instanceof Map ? st.ranks : null;
-  if (ranks) {
-    for (const [kind, entry] of ranks) {
-      if (THEME_BOARD_EXCLUDED_KINDS.has(kind)) continue;
-      if (!entry || !Array.isArray(entry.rows)) continue;
-      for (const item of entry.rows) {
-        const row = item && item.row ? item.row : item;
-        if (!row) continue;
-        const id = String(row.bd_code || row.sectorId || '');
-        if (!id || index.has(id)) continue;
-        const pct = Number(row.bd_zdf);
-        index.set(id, {
-          sectorId: id,
-          name: String(row.bd_name || ''),
-          kind: String(item && item.kind ? item.kind : kind),
-          changePct: Number.isFinite(pct) ? pct : null,
-        });
-      }
-    }
-  }
-  boardIndexCache = index;
-  boardIndexCacheKey = key;
-  return index;
-}
-
-function boardMemberCount(sectorId) {
-  const st = sector && sector.state ? sector.state : null;
-  const members = st && st.members instanceof Map ? st.members : null;
-  const list = members ? members.get(String(sectorId)) : null;
-  return Array.isArray(list) ? list.length : null;
-}
-
-function boardPctFromSector(boardId) {
-  if (boardId == null || boardId === '') return null;
-  const hit = sectorBoardIndex().get(String(boardId));
-  if (!hit) return null;
-  const v = Number(hit.changePct);
-  return Number.isFinite(v) ? v : null;
-}
-
-/** 名称找板块：先精确，再前后缀（与手机端同一优先级）。 */
-function findBoardFromSector(name) {
-  const key = String(name == null ? '' : name).trim();
-  if (!key) return null;
-  const index = sectorBoardIndex();
-  let affix = null;
-  for (const r of index.values()) {
-    const bn = String(r.name || '').trim();
-    if (!bn) continue;
-    if (bn === key) {
-      return {
-        boardId: r.sectorId,
-        boardName: bn,
-        kind: r.kind || null,
-        match: 'exact',
-        changePct: boardPctFromSector(r.sectorId),
-        constituentCount: boardMemberCount(r.sectorId),
-      };
-    }
-    if (!affix && (bn.includes(key) || key.includes(bn))) affix = r;
-  }
-  if (affix) {
-    return {
-      boardId: affix.sectorId,
-      boardName: String(affix.name || ''),
-      kind: affix.kind || null,
-      match: 'affix',
-      changePct: boardPctFromSector(affix.sectorId),
-      constituentCount: boardMemberCount(affix.sectorId),
-    };
-  }
-  return null;
-}
-
-/**
- * 跑一次题材排行。带 onProgress：行情分批时往窗口推 {type:'progress'}，
- * 让冷启动建池（2,296 只 / 58 批）期间 UI 显示「构建中」而不是卡死。
- */
-async function computeTheme(opts = {}) {
-  if (!themeRanker) return null;
-  const gen = ++themeGen;
-  const payload = await themeRanker.getThemeRanking({
-    sort: opts.sort || 'board',
-    limit: Number.isFinite(opts.limit) ? opts.limit : 0,
-    force: opts.force === true,
-    onProgress: (p) => themeWindow.pushTheme({ type: 'progress', gen, ...p }),
-  });
-  if (payload) payload.gen = gen;
-  lastThemePayload = payload;
-  // 只有成功才记节流时间：板块缓存还没就绪时失败一次，下一轮板块轮询要能自动重试，
-  // 不能被 5 分钟节流挡住（首次打开窗口常见）。
-  if (payload && payload.ok !== false) lastThemeAutoPushAt = Date.now();
-  return payload;
-}
-
-async function refreshTheme(opts = {}) {
-  try {
-    const payload = await computeTheme(opts);
-    if (payload) themeWindow.pushTheme(payload);
-    return payload;
-  } catch (e) {
-    const msg = e && e.message ? e.message : String(e);
-    console.warn(`[theme] 计算失败：${msg}`);
-    return { ok: false, code: 'THEME_FAILED', error: msg, rows: [] };
-  }
-}
-
-/** 窗口开着时跟随板块轮询补推（节流，避免每轮都重拉 2,296 只行情）。 */
-function autoPushTheme() {
-  if (!themeWindow.getWindow()) return;
-  const nowMs = Date.now();
-  if (nowMs - lastThemeAutoPushAt < THEME_AUTO_PUSH_MS) return;
-  void refreshTheme();
-}
-
-function openTheme() {
-  themeWindow.open({
-    preloadPath: PRELOAD,
-    rendererDir: RENDERER_DIR,
-    push: () => {
-      // 首次加载由 theme.js 自己走 theme:list；这里补一份已算好的快照。
-      if (lastThemePayload) themeWindow.pushTheme(lastThemePayload);
-    },
-  });
-  // 板块涨幅还没就绪：后台补一轮板块，回来后 autoPushTheme 会推给开着的窗口。
-  if (!sectorHasBoardRanks() && sector) {
-    void sector.poll({ force: true }).catch(() => {});
   }
 }
 
@@ -1226,7 +1051,7 @@ function buildAiSnapshot() {
     // 传全量板块行：ai-context 自己会降到涨 10 / 跌 5，但 conceptAmounts 需要按名回查
     // 任意被提到的概念（概念榜有 700+ 行，200 截断了电子鼻 / 空心杯电机这类）。
     sectorPayload: sector ? sector.payload(0) : null,
-    themePayload: lastThemePayload,
+    themePayload: radar?.themeSnapshot(),
     hotPayload: hotpool ? hotpool.payload() : null,
     quotesPayload: lastPayload,
     codes: config && config.codes,
@@ -1254,17 +1079,6 @@ function pushAiStatus() {
 /** 统一入口：无论手动按钮还是「打开时自动生成」，结果都推给窗口。 */
 async function runAiSummary(opts) {
   if (!aiService) return null;
-  // 题材排行不会在启动时自动算；生成汇总前补一次，否则上下文里 themes 永远为空。
-  // 必须提前到 summary() 之前：ai.js 单飞锁住后不能再改快照。失败也不阻断汇总，
-  // buildAiSnapshot 的 notes 会如实带上「题材快照不可用」。
-  if (!lastThemePayload || lastThemePayload.ok === false) {
-    try {
-      await computeTheme({});
-    } catch (e) {
-      const msg = e && e.message ? e.message : String(e);
-      aiLogger('warn', `题材快照预热失败：${msg}`);
-    }
-  }
   const result = await aiService.summary(opts || {});
   aiWindow.push({ type: 'result', result });
   return result;
@@ -1328,6 +1142,31 @@ function ipcInit() {
     return [...map.values()];
   });
   ipcMain.handle('quotes:refresh', () => refreshNow());
+  ipcMain.handle('radar:list', () => radar.list());
+  ipcMain.handle('radar:refresh', (_event, manual) => radar.refresh(manual === true));
+  ipcMain.handle('radar:roster', (_event, id) => radar.roster(id));
+  ipcMain.handle('radar:board', async (_event, id) => {
+    const board = sector.state.boards.find(b => b.sectorId === id);
+    if (!board) return null;
+    const result = await sectorSources.fetchTencentBoardQuotes([id], { timeoutMs: 4000 });
+    return result[id]?.sectorId === id && result[id].name === board.name ? result[id] : null;
+  });
+  ipcMain.handle('radar:members', (_event, id, offset, version, force) =>
+    radar.members(id, offset, version, force === true));
+  ipcMain.handle('radar:watch', (_event, key) => {
+    if (!codetable.lookup([key]).has(key)) throw new Error('代码表中没有这只股票');
+    // Apply changes against the latest watchlist, including edits from Manage.
+    const patch = {};
+    if (!config.codes.includes(key)) patch.codes = [key, ...config.codes];
+    if (Array.isArray(config.visibleCodes) && !config.visibleCodes.includes(key)) {
+      patch.visibleCodes = [key, ...config.visibleCodes];
+    }
+    if (Object.keys(patch).length) {
+      updateConfig(patch);
+      void refreshNow();
+    }
+    return true;
+  });
   // 端侧快讯：列表 / 立即刷新 / 打开窗口
   ipcMain.handle('feed:list', (_event, opts) => (feedEngine ? feedEngine.list(opts || {}) : null));
   ipcMain.handle('feed:refresh', async () => {
@@ -1339,19 +1178,8 @@ function ipcInit() {
     openFeed();
     return true;
   });
-  // 端侧题材排行：列表 / 立即重算 / 打开窗口（板块数据只作为锚定来源，不再有独立界面）。
-  ipcMain.handle('theme:list', async (_event, opts) => {
-    if (!themeRanker) return null;
-    const payload = await computeTheme(opts || {});
-    return { ok: !!payload, payload };
-  });
-  ipcMain.handle('theme:refresh', async (_event, opts) => {
-    if (!themeRanker) return null;
-    const payload = await refreshTheme(Object.assign({}, opts || {}, { force: true }));
-    return { ok: true, payload };
-  });
-  ipcMain.handle('theme:open', () => {
-    openTheme();
+  ipcMain.handle('theme:open', (_event, id) => {
+    openTheme(typeof id === 'string' ? id : undefined);
     return true;
   });
   // 端侧热点池：合并快照 / 立即刷新 / 打开窗口（四个菜单入口共用一个窗口）
@@ -1464,25 +1292,9 @@ function ipcInit() {
       sector: sector ? sector.status() : null,
       hotpool: hotpool ? hotpool.status() : null,
       theme: {
-        ready: Boolean(themeRanker),
+        ready: Boolean(radar),
         windowOpen: Boolean(themeWindow.getWindow()),
-        cache: themeRanker ? themeRanker.cacheStatus() : null,
-        last: lastThemePayload
-          ? {
-              ok: lastThemePayload.ok,
-              code: lastThemePayload.code,
-              sort: lastThemePayload.sort,
-              rows: Array.isArray(lastThemePayload.rows) ? lastThemePayload.rows.length : 0,
-              at: lastThemePayload.at,
-              stats: lastThemePayload.stats || null,
-              boardAnchored: lastThemePayload.rows
-                ? lastThemePayload.rows.filter((r) => r.boardMatch !== 'miss').length
-                : 0,
-              boardMiss: lastThemePayload.rows
-                ? lastThemePayload.rows.filter((r) => r.boardMatch === 'miss').length
-                : 0,
-            }
-          : null,
+        count: radar?.snapshot().boards.length ?? 0,
       },
       versions: {
         electron: process.versions.electron,

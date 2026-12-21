@@ -10,6 +10,17 @@ const api = {
   platform: process.platform,
   /** 拉取一次最新行情（返回 Promise） */
   refresh: () => ipcRenderer.invoke('quotes:refresh'),
+  radarList: () => ipcRenderer.invoke('radar:list'),
+  radarRefresh: (manual) => ipcRenderer.invoke('radar:refresh', manual),
+  radarRoster: id => ipcRenderer.invoke('radar:roster', id),
+  radarBoard: id => ipcRenderer.invoke('radar:board', id),
+  radarMembers: (id, offset, version, force) => ipcRenderer.invoke('radar:members', id, offset, version, force),
+  radarWatch: (key) => ipcRenderer.invoke('radar:watch', key),
+  onRadar: (callback) => {
+    const handler = (_event, data) => callback(data);
+    ipcRenderer.on('radar', handler);
+    return () => ipcRenderer.removeListener('radar', handler);
+  },
   getConfig: () => ipcRenderer.invoke('config:get'),
   setConfig: (patch) => ipcRenderer.invoke('config:patch', patch),
   searchCodes: (query, limit) => ipcRenderer.invoke('codetable:search', query, limit),
@@ -46,17 +57,11 @@ const api = {
     ipcRenderer.on('feed', handler);
     return () => ipcRenderer.removeListener('feed', handler);
   },
-  /** 取一次题材排行快照：{ ok, rows, stats, at, ... } */
-  themeList: (opts) => ipcRenderer.invoke('theme:list', opts || {}),
-  /** 立刻重算一轮题材排行（含行情），返回新快照 */
-  themeRefresh: () => ipcRenderer.invoke('theme:refresh'),
-  /** 打开/聚焦题材排行窗口 */
-  themeOpen: () => ipcRenderer.invoke('theme:open'),
-  /** 主进程每轮主动推：题材排行快照 */
-  onTheme: (callback) => {
-    const handler = (_event, payload) => callback(payload);
-    ipcRenderer.on('theme', handler);
-    return () => ipcRenderer.removeListener('theme', handler);
+  themeOpen: id => ipcRenderer.invoke('theme:open', id),
+  onThemeSelect: callback => {
+    const handler = (_event, id) => callback(id);
+    ipcRenderer.on('theme:select', handler);
+    return () => ipcRenderer.removeListener('theme:select', handler);
   },
   /**
    * 热点池合并快照：{ ok, pool, ladder, meta, counts, breadth, billboard, sentiment, status, at, stale, errors }
@@ -133,7 +138,12 @@ function applyTheme(config) {
 }
 
 ipcRenderer.on('config', (_event, config) => applyTheme(config));
-ipcRenderer.invoke('config:get').then(applyTheme).catch(() => applyTheme(null));
+// An IPC response can arrive before the HTML parser creates documentElement.
+function initTheme() {
+  ipcRenderer.invoke('config:get').then(applyTheme).catch(() => applyTheme(null));
+}
+if (document.documentElement) initTheme();
+else document.addEventListener('DOMContentLoaded', initTheme, { once: true });
 
 // 仅暴露白名单方法，避免渲染进程拿到 ipcRenderer 全量能力
 contextBridge.exposeInMainWorld('nrDesktop', api);

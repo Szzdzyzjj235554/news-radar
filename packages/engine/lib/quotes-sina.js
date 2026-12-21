@@ -87,11 +87,12 @@ function parseA(entry, f) {
   q.price = num(f[3]);
   q.high = num(f[4]);
   q.low = num(f[5]);
-  if (f[2] != null && f[3] != null) {
-    q.change = Math.round((Number(f[3]) - Number(f[2])) * 10000) / 10000;
+  q.askPrice = num(f[7]);
+  if (q.prevClose != null && q.price != null) {
+    q.change = Math.round((q.price - q.prevClose) * 10000) / 10000;
   }
-  if (Number(f[2]) > 0 && f[3] != null) {
-    q.changePct = Math.round((Number(f[3]) / Number(f[2]) - 1) * 1000000) / 10000;
+  if (q.prevClose > 0 && q.price != null) {
+    q.changePct = Math.round((q.price / q.prevClose - 1) * 1000000) / 10000;
   }
   // 新浪 A 股成交量单位是「股」，仓库统一用「手」（腾讯口径）
   const rawVolume = num(f[8]);

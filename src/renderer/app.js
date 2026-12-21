@@ -10,7 +10,6 @@ const metaEl = document.getElementById('meta');
 const gridEl = document.getElementById('grid');
 const colsEl = document.getElementById('cols');
 const headRowEl = document.getElementById('head-row');
-const barEl = document.getElementById('bar');
 const btnAdd = document.getElementById('btn-add');
 const btnHide = document.getElementById('btn-hide');
 
@@ -49,11 +48,7 @@ const COLUMN_WEIGHTS = {
   volumeRatio: 22,
 };
 
-/** 空态占位高度，与 styles.css 里 .empty 的 min-height 保持一致（3 行） */
-const EMPTY_H = 45;
-const FALLBACK_ROW_H = 15;
-/** #widget 的上下内边距（2px + 2px） */
-const PAD_V = 4;
+const radarView = createRadarView();
 
 const state = {
   config: null,
@@ -398,13 +393,12 @@ function applyTokens() {
   const cfg = state.config || {};
   const size = Number(cfg.fontSize) || 11;
   widgetEl.style.setProperty('--font-size', `${size}px`);
-  /* 11px × 1.42 = 15.62，向下取 15：5 只票实测整窗 107–108px，
-     才能满足「≤110px」的验收（四舍五入会到 16px，整窗 116px 超限）。 */
-  widgetEl.style.setProperty('--row-h', `${Math.floor(size * 1.42)}px`);
+  widgetEl.style.setProperty('--compact-row', `${Math.floor(size * 1.42)}px`);
 
-  const bg = cfg.panelBg || { r: 0, g: 0, b: 0, a: 191 };
-  const alpha = Math.round((Number(bg.a) || 0) / 255 * 1000) / 1000;
-  widgetEl.style.setProperty('--panel-bg', `rgba(${bg.r}, ${bg.g}, ${bg.b}, ${alpha})`);
+  const bg = cfg.panelBg;
+  if (bg && !(bg.r === 255 && bg.g === 255 && bg.b === 255 && bg.a === 230)) {
+    widgetEl.style.setProperty('--surface', `rgba(${bg.r}, ${bg.g}, ${bg.b}, ${bg.a / 255})`);
+  } else widgetEl.style.removeProperty('--surface');
 
   widgetEl.classList.toggle('show-grid', Boolean(cfg.grid));
 }
@@ -468,6 +462,7 @@ function makeNameCell(record) {
   const nm = document.createElement('span');
   nm.className = 'nm';
   nm.textContent = record.name || record.key;
+  nameTd.title = [nm.textContent, record.code].filter(Boolean).join(' · ');
 
   const cd = document.createElement('span');
   cd.className = 'cd';
@@ -499,7 +494,9 @@ function renderRow(quote, meta, presentation) {
     const info = metricCell(def.id, presentation);
     const td = document.createElement('td');
     td.className = unicolor ? 'uno' : info.tone || 'flat';
+    td.dataset.metric = def.id;
     td.textContent = info.text;
+    td.title = info.text;
     tr.appendChild(td);
   }
   return tr;
@@ -599,7 +596,7 @@ function renderEmpty(payload) {
   const config = state.config || { codes: [] };
   const all = Array.isArray(config.codes) ? config.codes : [];
   if (error) setText(emptyLineEl, String(error).slice(0, 80));
-  else if (!all.length) setText(emptyLineEl, '暂无自选');
+  else if (!all.length) setText(emptyLineEl, '点 ＋ 搜索股票，或从板块中加入自选');
   else if (!visibleCount())
     setText(emptyLineEl, '浮窗没在显示任何自选 —— 点右上角 ＋ 打开管理，勾选要显示的');
   else setText(emptyLineEl, '暂无可显示的行情');
@@ -669,31 +666,16 @@ function render() {
   // 「N 只」跟随可见集合：全部可见时就是自选总数，隐藏过一部分时给出 X/总数。
   const shown = visibleCount();
   const watchTotal = (config.codes || []).length;
-  setText(
-    metaEl,
-    `${sourceText} · ${quoteTimeOf(payload)} · ${
-      shown === watchTotal ? `${shown} 只` : `显示 ${shown}/${watchTotal} 只`
-    }`,
-  );
-
+  const stamp = payload.dataAt ? quoteTimeOf(payload) : '—';
+  setText(metaEl, payload.error ? '更新失败' : stamp);
+  metaEl.title = `${sourceText} · ${stamp} · 显示 ${rows.length}/${shown} 只可见自选，共 ${watchTotal} 只`;
+  radarView.sync(state.config);
   reportHeight();
 }
 
-/* 内容驱动高度：顶栏 + 表头 + 行数 × 行高 + 面板上下内边距 */
+/* Measure actual content, including fractional-DPI table borders. */
 function reportHeight() {
-  const rows = rowsEl.childElementCount;
-  const barH = barEl ? Math.round(barEl.getBoundingClientRect().height) || 15 : 15;
-  const headH =
-    rows > 0 && headRowEl
-      ? Math.round(headRowEl.getBoundingClientRect().height) || 13
-      : 13;
-  const firstRow = rowsEl.querySelector('tr');
-  const rowH = firstRow
-    ? Math.round(firstRow.getBoundingClientRect().height) || FALLBACK_ROW_H
-    : FALLBACK_ROW_H;
-  const bodyH = rows > 0 ? rows * rowH : EMPTY_H;
-  const desired = barH + headH + bodyH + PAD_V;
-  window.nrDesktop.contentHeight(desired);
+  radarView.resize();
 }
 
 /* 截图/验收脚本用：返回结构化快照（行、每格文本与配色类、分页状态、生效配置）。 */

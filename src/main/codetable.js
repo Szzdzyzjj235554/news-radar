@@ -120,6 +120,42 @@ function lookup(keys) {
   return out;
 }
 
+// 板块成分股只接纳境内股票号段，避免把指数、基金或错配的市场代码加入自选。
+function stockKey(value) {
+  const match = typeof value === 'string' && /^(sh|sz|bj)?(\d{6})$/i.exec(value.trim());
+  if (!match) return null;
+  const code = match[2];
+  let market;
+  if (/^(600|601|603|605|688|689)/.test(code)) market = 'sh';
+  else if (/^(00[0-3]|30[0-2])/.test(code)) market = 'sz';
+  else if (/^(43|83|87|88|920)/.test(code)) market = 'bj';
+  if (!market || (match[1] && match[1].toLowerCase() !== market)) return null;
+  return market + code;
+}
+
+/** 用板块名单补充随包代码表尚未包含的新股，只在本进程生效。 */
+function registerStocks(entries) {
+  if (typeof entries?.[Symbol.iterator] !== 'function') return 0;
+  load();
+  let added = 0;
+  for (const entry of entries) {
+    const key = typeof entry?.key === 'string' ? entry.key.trim().toLowerCase() : '';
+    if (byKey.has(key) || key.length !== 8 || key !== stockKey(key)) continue;
+    const name = typeof entry.name === 'string' ? entry.name.trim() : '';
+    if (!name) continue;
+    const market = key.slice(0, 2);
+    const code = key.slice(2);
+    const type = market === 'bj' ? '京' : market === 'sh'
+      ? (code.startsWith('68') ? '科' : '沪')
+      : (code.startsWith('30') ? '创' : '深');
+    const item = makeRecord(key, { market, code, type, name });
+    byKey.set(key, item.record);
+    records.push(item);
+    added += 1;
+  }
+  return added;
+}
+
 function getRecords() {
   load();
   return records;
@@ -210,6 +246,8 @@ module.exports = {
   CODE_LIST_FILES,
   RECORD_FIELDS,
   load,
+  stockKey,
+  registerStocks,
   lookup,
   search,
   getRecords,

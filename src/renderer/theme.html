@@ -1,39 +1,132 @@
 <!doctype html>
 <html lang="zh-CN">
-  <head>
-    <meta charset="utf-8" />
-    <meta
-      http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'"
-    />
-    <title>题材排行 - 选股王桌面版</title>
-    <link rel="stylesheet" href="palette.css" />
-    <link rel="stylesheet" href="styles.css" />
-  </head>
-  <body>
-    <div id="theme">
-      <header>
-        <h1>题材排行</h1>
-        <span id="themeState" class="hint">加载中…</span>
-        <button id="themeRefresh" type="button">刷新</button>
-      </header>
-      <div id="themeMeta" class="theme-meta"></div>
-      <div id="themeBody" class="theme-body">
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'">
+  <title>题材排行 · 选股台 - 选股王桌面版</title>
+  <link rel="stylesheet" href="palette.css">
+  <link rel="stylesheet" href="theme.css">
+</head>
+<body>
+<div id="theme">
+  <header>
+    <span class="logo"><svg viewBox="0 0 20 20"><path d="M4 11v5m6-9v6m6-10v8"/></svg></span>
+    <h1>选股台</h1>
+    <span id="themeState">加载中…</span>
+    <nav>
+      <button id="hot">热点池</button>
+      <button id="news">快讯</button>
+      <button id="ai">AI 汇总</button>
+      <button id="manage">管理自选</button>
+      <button id="themeRefresh" class="primary"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg>刷新</button>
+    </nav>
+  </header>
+  <main>
+    <aside>
+      <div class="section-head">
+        <h2>题材排行</h2><span id="boardCount"></span>
+        <select id="scope" aria-label="题材范围">
+          <option value="common">常用板块</option>
+          <option value="main">全部排行</option>
+          <option value="pins">我的关注</option>
+          <option value="area">地区</option>
+          <option value="style">风格</option>
+        </select>
+      </div>
+      <label class="search">
+        <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>
+        <input id="boardQuery" type="search" placeholder="搜索全部行业与概念" aria-label="搜索题材或别名">
+      </label>
+      <div class="scroller" id="boardList">
         <table>
-          <thead>
-            <tr>
-              <th class="col-rank">#</th>
-              <th class="col-name">题材</th>
-              <th class="num col-board-pct">板块涨幅</th>
-              <th class="col-board">锚定板块</th>
-              <th class="col-top">领涨股（按涨幅排序，含具体涨幅）</th>
-            </tr>
-          </thead>
+          <colgroup><col style="width:32px"><col><col style="width:46px"><col style="width:72px"></colgroup>
+          <thead><tr><th>#</th><th>题材</th><th>成分</th><th><button id="sortBoard">涨幅 ↓</button></th></tr></thead>
           <tbody id="themeRows"></tbody>
         </table>
-        <div id="themeEmpty" class="theme-empty" hidden>暂无数据</div>
+        <div id="themeEmpty" class="empty">正在读取板块行情…</div>
       </div>
-    </div>
-    <script src="theme.js"></script>
-  </body>
+    </aside>
+    <section>
+      <div class="overview">
+        <div class="board-info">
+          <div class="title-row">
+            <h2 id="boardName">选择题材</h2>
+            <strong id="boardPct">—</strong>
+            <button id="pin" title="关注题材" aria-pressed="false">☆ 关注</button>
+          </div>
+          <div id="boardMeta">点击左侧题材，查看成分股</div>
+        </div>
+        <div class="breadth">
+          <div><span class="up" id="up">涨 —</span><span id="flat">平 —</span><span class="down" id="down">跌 —</span></div>
+          <div class="track"><i></i><i></i><i></i></div>
+        </div>
+      </div>
+      <div id="related" hidden></div>
+      <div class="controls">
+        <div class="filters">
+          <button id="onlyStrong" class="toggle" aria-pressed="false">只看强势 <b id="strongCount">—</b></button>
+          <button id="beats" class="toggle" aria-pressed="false">跑赢板块</button>
+          <button id="ask" class="toggle" aria-pressed="false" title="行情快照中卖一价大于零">有卖一</button>
+          <button id="noST" class="toggle" aria-pressed="false">排除 ST</button>
+          <button id="more" aria-expanded="false">更多筛选 ﹀</button>
+          <button id="reset">重置</button>
+          <label class="search">
+            <svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg>
+            <input id="stockQuery" type="search" placeholder="名称 / 代码 / 简拼" aria-label="搜索板块内股票">
+          </label>
+        </div>
+        <div id="advanced" hidden>
+          <select id="market" aria-label="上市板块">
+            <option value="">全部市场</option>
+            <option value="沪深">沪深主板</option>
+            <option value="创">创业板</option>
+            <option value="科">科创板</option>
+            <option value="京">北交所</option>
+          </select>
+          <label>现价 ≤ <input id="price" type="number" min="0" step="0.01" placeholder="不限"> 元</label>
+          <label>涨幅 <input id="min" type="number" step="0.1" placeholder="最低"> 到 <input id="max" type="number" step="0.1" placeholder="最高"> %</label>
+        </div>
+        <div class="rules">
+          <button id="sortTier" title="恢复强势优先顺序">强势优先</button>
+          <span id="ruleText"></span>
+          <button id="edit" aria-expanded="false">调整条件</button>
+        </div>
+        <div id="parameters" hidden>
+          <label>量比 ≥ <input id="minRatio" type="number" step="0.1" min="0"></label>
+          <label>成交额 ≥ <input id="minAmount" type="number" step="0.1" min="0"> 亿</label>
+          <label>距高点 ≤ <input id="maxDrop" type="number" min="0" max="100" step="0.1"> %</label>
+          <button id="defaultRules">恢复默认</button>
+        </div>
+      </div>
+      <div class="scroller" id="stocks">
+        <table>
+          <colgroup><col class="stock"><col><col><col><col class="ratio"><col><col><col><col><col class="action"></colgroup>
+          <thead><tr>
+            <th>股票 <span id="resultCount"></span></th>
+            <th data-sort="price">现价</th>
+            <th data-sort="changePct">涨幅</th>
+            <th data-sort="relative" title="个股涨幅减去板块涨幅，单位为百分点">超板块</th>
+            <th data-sort="volumeRatio">量比</th>
+            <th data-sort="amount">成交额</th>
+            <th data-sort="turnoverRate">换手率</th>
+            <th data-sort="drop" title="从当日最高价回落的百分比，越小越接近高点">距高点</th>
+            <th data-sort="ask" title="行情快照的卖一价格，仅供观察">卖一</th>
+            <th>自选</th>
+          </tr></thead>
+          <tbody id="stockRows"></tbody>
+        </table>
+        <div id="stockEmpty" class="empty">等待成分股名单…</div>
+      </div>
+      <footer>
+        <span id="progress" role="status" data-complete="false"></span>
+        <span id="message"></span>
+        <span class="note">卖一为快照，不保证成交</span>
+      </footer>
+    </section>
+  </main>
+</div>
+<script src="../shared/boards.js"></script>
+<script src="screening.js"></script>
+<script src="theme.js"></script>
+</body>
 </html>

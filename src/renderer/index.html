@@ -9,15 +9,38 @@
     <title>选股王桌面版</title>
     <link rel="stylesheet" href="palette.css" />
     <link rel="stylesheet" href="styles.css" />
+    <link rel="stylesheet" href="radar.css" />
   </head>
   <body>
     <div id="widget">
       <header id="bar">
+        <span class="logo"><svg viewBox="0 0 20 20"><path d="M4 11v5m6-9v6m6-10v8"/></svg></span>
+        <strong>选股王</strong>
         <span id="meta" class="meta">—</span>
-        <button id="btn-add" class="icon-btn" title="管理自选" type="button">＋</button>
-        <button id="btn-hide" class="icon-btn" title="隐藏（Ctrl+Alt+F）" type="button">—</button>
+        <span id="rank-time" class="meta" hidden></span>
+        <input type="search" id="find" placeholder="搜全部行业与概念" aria-label="搜索题材或别名" autocomplete="off" hidden />
+        <button id="find-toggle" class="icon-btn" title="搜索（Ctrl+F）" hidden><svg viewBox="0 0 24 24"><circle cx="10" cy="10" r="6.5"/><path d="M15 15l6 6"/></svg></button>
+        <button id="reload" class="icon-btn" title="刷新行情"><svg viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2 6M20 4v7h-7"/></svg></button>
+        <button id="btn-add" class="icon-btn" title="管理自选与外观"><svg viewBox="0 0 24 24"><path d="M12 4v16M4 12h16"/></svg></button>
+        <button id="density" class="icon-btn" title="精简盯盘"><svg viewBox="0 0 24 24"><path d="M4 4h16M4 20h16M7 14l5-5 5 5"/></svg></button>
+        <button id="btn-hide" class="icon-btn" title="隐藏（Ctrl+Alt+F）"><svg viewBox="0 0 24 24"><path d="M4 12h16"/></svg></button>
       </header>
-
+      <nav id="views" aria-label="盯盘视图">
+        <button data-view="watch" aria-pressed="true">自选</button>
+        <button data-view="rank" aria-pressed="false">题材排行</button>
+        <button id="open-workbench" title="打开选股台，筛选板块内的股票">选股台 <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 13 13 3M4 3h9v9"/></svg></button>
+      </nav>
+      <div id="leaders" aria-label="题材涨幅前两名"></div>
+      <section id="radar" hidden>
+        <div id="summary"></div>
+        <div id="rank-head" class="board-line">
+          <span>#</span>
+          <select id="rank-count" aria-label="排行范围"><option value="common">常用</option><option value="main">全部</option></select>
+          <button class="sort" id="rank-sort" title="切换涨幅排序">涨幅 ↓</button>
+          <button class="leader" id="rank-column" title="切换领涨股或成分股数量">成分股</button>
+        </div>
+        <div id="rank-list"></div>
+      </section>
       <div id="scroll">
         <table id="grid">
           <colgroup id="cols"></colgroup>
@@ -32,6 +55,8 @@
         </div>
       </div>
     </div>
+    <script src="../shared/boards.js"></script>
+    <script src="radar.js"></script>
     <script src="app.js"></script>
   </body>
 </html>

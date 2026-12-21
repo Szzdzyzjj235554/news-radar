@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta
-      http-equiv="Content-Security-P"
+      http-equiv="Content-Security-Policy"
       content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'"
     />
     <title>管理自选 - 选股王桌面版</title>
@@ -14,11 +14,11 @@
     <div id="manage">
       <header>
         <h1>管理自选</h1>
-        <span class="hint">支持代码 / 名称 / 拼音首字母，例如 600000、浦发、pfyh</span>
+        <span class="hint">勾选股票，将它加入浮窗显示范围</span>
       </header>
 
       <div class="search-wrap">
-        <input id="q" type="text" placeholder="搜索代码或名称…" autocomplete="off" spellcheck="false" />
+        <input id="q" type="search" placeholder="搜索名称、代码或拼音首字母，如浦发、600000、pfyh" autocomplete="off" spellcheck="false" />
         <!-- 搜索结果是浮在内容之上的下拉面板，不占管理窗口的固定版面 -->
         <section class="pane floating" id="results" aria-label="搜索结果">
           <h2>搜索结果 <span id="resultCount"></span></h2>
@@ -27,7 +27,7 @@
       </div>
 
       <details id="settings" open>
-        <summary>外观设置 <span class="set-note">（配色 / 字号 / 展示行数等）</span></summary>
+        <summary>浮窗设置 <span class="set-note">配色、字号与行情列</span></summary>
         <div class="settings-grid">
           <div class="field">
             <span class="field-label">配色</span>
@@ -56,11 +56,11 @@
           </div>
 
           <div class="field field-wide">
-            <span class="field-label">浮窗展示行数</span>
+            <span class="field-label">自选行数</span>
             <label class="chk"
               >显示前 <input id="float-max-rows" class="set-num" type="number" min="0" max="50" /> 行<span
                 class="set-note"
-                >（0 = 按已选数量全部显示，超出窗口高度可滚动；>0 = 只显示前 N 行，不翻页、不换行）</span
+                >填 0 可滚动查看全部已勾选的股票</span
               ></label
             >
           </div>
@@ -83,7 +83,7 @@
           </div>
 
           <div class="field field-wide field-cols">
-            <span class="field-label">浮窗显示列</span>
+            <span class="field-label">行情列</span>
             <div id="col-list"></div>
           </div>
         </div>

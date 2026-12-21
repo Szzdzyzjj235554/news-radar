@@ -300,14 +300,13 @@ const state = (client) => client.evaluate('window.nrDesktop.debugState()');
     if (!(p.sector.industry > 0 && p.sector.concept > 0)) fail('题材锚定板块数据为空');
     if (!p.hotpool.hasPool) fail('热点池没有数据');
 
-    // 4b) 题材排行窗口：只保留题材视图，板块排行界面已移除
+    // 4b) 题材排行与个股筛选共用选股台
     console.log('[smoke] 4b 打开题材排行窗口');
     // 题材窗口由主进程开，不依赖管理窗还活着。
     await widget.evaluate('window.nrDesktop.themeOpen()');
     const themeWin = await connectPage(/\/theme\.html/i, 'theme.html');
     console.log('[smoke] 4b 已连接 theme.html');
-    // 冷启动建池 + 拉 2,296 只行情可能要几十秒；有行、或状态已经从「加载中」变成
-    // 明确结果（含板块缓存缺失这类数据态）就继续，避免把数据缺失误当成卡死。
+    // 排行应当先出现，无需等待全部个股报价。
     await waitFor(
       themeWin,
       `(() => {
